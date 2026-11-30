@@ -336,6 +336,35 @@ def add_base_slides(prs, blank, data, rate=6.8):
         _box(slide, "乐观预期", 6.93, 10.76, 0.97, size=12, color=INK0, align=PP_ALIGN.LEFT)
         _footer(slide, rate, cl, be_note)
 
+    # === Slide：悲观预期（紧跟乐观预期之后） ===
+    def pes_of(r):
+        o = data["optimistic"].get(r["year"]) or data["optimistic"].get(str(r["year"])) or {}
+        return o.get("pessimistic") if isinstance(o, dict) else None
+    has_pes = has_opt and any(isinstance(v, dict) and v.get("pessimistic")
+                              for v in data["optimistic"].values())
+    if has_pes:
+        slide = prs.slides.add_slide(blank)
+        _box(slide, "退保价值", 3.43, 0.20, 1.44, size=22, bold=True, color=DARK, align=PP_ALIGN.CENTER)
+        _box(slide, "（计划书悲观情景：非保证部分按较低投资回报推算）", 0.52, 0.72, 7.22, size=16, color=DARK, align=PP_ALIGN.CENTER)
+        pes_rows = []
+        for r in rows:
+            pv = pes_of(r)
+            if pv is None:
+                pes_rows.append([ylab(r), "—", "—", "/", "/"])
+                continue
+            ps_ = r.get("pes_simple_pct")
+            pc = r.get("pes_compound_pct")
+            s = f"{float(ps_):.2f}%" if (ps_ is not None and ps_ > 0) else "/"
+            c = f"{float(pc):.2f}%" if (pc is not None and pc > 0) else "/"
+            pes_rows.append([ylab(r), _wan(pv), _rmb(pv, rate), s, c])
+        _build_table(slide, 1.14, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], pes_rows,
+                     col_w=[1.6, 1.8, 1.6, 1.1, 1.1], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
+                     be_index=be_index)
+        _box(slide, "悲观情景仅作参考，非保证利益可能随投资回报调整",
+             0.52, 11.0, 7.22, size=16, color=RED, align=PP_ALIGN.CENTER)
+        _box(slide, "悲观预期", 6.93, 10.76, 0.97, size=12, color=INK0, align=PP_ALIGN.LEFT)
+        _footer(slide, rate, cl, be_note)
+
     # === Slide 3：保证 vs 非保证 ===
     if has_opt:
         slide = prs.slides.add_slide(blank)
@@ -1033,6 +1062,10 @@ def recalc_pcts(data, discount=None):
         if v:
             os_, oc = _pct_pair(float(v), prem, yr)
             row["opt_simple_pct"], row["opt_compound_pct"] = os_, oc
+        pv = ov.get("pessimistic") if isinstance(ov, dict) else None
+        if pv:
+            ps, pc = _pct_pair(float(pv), prem, yr)
+            row["pes_simple_pct"], row["pes_compound_pct"] = ps, pc
     return data
 
 

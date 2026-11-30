@@ -460,6 +460,19 @@ function render(data, fname){
     }).join('');
   };
 
+  // 悲观预期退保价值表行（口径与乐观表一致；悲观值缺失的年份不套用正常值，显示「—」）
+  const renderPesTable = (opts) => {
+    return rows.map(r=>{
+      const o = data.optimistic[r.year];
+      const pesVal = (o && o.pessimistic != null) ? o.pessimistic : null;
+      if (pesVal == null) {
+        return `<tr${rowCls(r)}><td>${ylab(r)}</td><td>—</td><td>—</td><td>/</td><td>/</td></tr>`;
+      }
+      const { simple, compound } = calcActualPct(Object.assign({}, r, { surrender: pesVal }), opts);
+      return `<tr${rowCls(r)}><td>${ylab(r)}</td><td${preciseTip(pesVal, cur)}>${wU(pesVal)}</td><td${preciseTip(Math.round(pesVal * rate), curLabel)}>${wR(pesVal)}</td><td>${pctStr(simple)}</td><td>${pctStr(compound)}</td></tr>`;
+    }).join('');
+  };
+
   // 乐观预期退保价值表（仅 PRMESP 有）
   const hasOpt = data.optimistic && Object.keys(data.optimistic).length > 0;
   let optSection = '';
@@ -470,6 +483,22 @@ function render(data, fname){
       <div class="sec-title">退保价值（乐观预期）</div>
       <div class="w-small" style="margin-bottom:8px;">（投资回报比现时预期每年上升约1.2%；长远受每年6.5%客户总内部回报率规限，乐观与正常情景趋于一致）</div>
       <table class="w-table" id="tblOpt"><tr><th>保单年度</th><th>退保价值（${cur === '美元' ? 'USD' : cur === '港币' ? 'HKD' : 'RMB'}）</th><th>退保价值（${curLabel === '人民币' ? 'RMB' : 'HKD'}）</th><th>单利%/年</th><th>复利%/年</th></tr>${optHtml}</table>
+    </div>`;
+  }
+
+  // 悲观预期退保价值表（与乐观表同源，取悲观情景总额）
+  const hasPes = data.optimistic && Object.keys(data.optimistic).some(k => {
+    const o = data.optimistic[k];
+    return o && o.pessimistic != null;
+  });
+  let pesSection = '';
+  if (hasPes) {
+    const pesHtml = renderPesTable({ mode: 'none', rate: 0 });
+    pesSection = `
+    <div class="sec">
+      <div class="sec-title">退保价值（悲观预期）</div>
+      <div class="w-small" style="margin-bottom:8px;">（计划书悲观情景：非保证部分按较低投资回报推算；无该情景的年份显示「—」，实际以保险公司公布为准）</div>
+      <table class="w-table" id="tblPes"><tr><th>保单年度</th><th>退保价值（${cur === '美元' ? 'USD' : cur === '港币' ? 'HKD' : 'RMB'}）</th><th>退保价值（${curLabel === '人民币' ? 'RMB' : 'HKD'}）</th><th>单利%/年</th><th>复利%/年</th></tr>${pesHtml}</table>
     </div>`;
   }
 
@@ -621,6 +650,7 @@ function render(data, fname){
       <div class="w-rate">美元汇率：${rate}（仅供参考）</div>
     </div>
     ${optSection}
+    ${pesSection}
     ${gSection}
     ${deathSection}
     ${wSection}
