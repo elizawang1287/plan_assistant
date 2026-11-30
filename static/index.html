@@ -307,6 +307,8 @@ function setGroup(i){
 const EXTRA_ROWS_YEARS = {TRST:[8], PRMESP:[4,1], PACE:[1,2,3,4], CIM3:[1], CIE3:[1], CIP2:[1]};
 // 预期回本年份（该保单年度退保价值达到已缴保费）：表格中绿色高亮标注「预期回本」
 const BREAKEVEN_YEARS = {TRST:8, PRMESP:4, PACE:5};
+// 悲观情景表开关（当前暂不显示，改 true 即可恢复）
+const SHOW_PESSIMISTIC = false;
 function pickRows(rows, productCode){
   if (!rows || rows.length === 0) return [];
   // 终身寿险（PVPP 雍誉非凡 / PVP 雍誉终身）：计划书列示的年度节点全部呈现，不做抽样
@@ -496,7 +498,7 @@ function render(data, fname){
     return o && o.pessimistic != null;
   });
   let pesSection = '';
-  if (hasPes) {
+  if (SHOW_PESSIMISTIC && hasPes) {
     const pesHtml = renderPesTable({ mode: 'none', rate: 0 });
     pesSection = `
     <div class="sec">

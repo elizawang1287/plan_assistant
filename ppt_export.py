@@ -40,6 +40,8 @@ BE_TEXT = RGBColor(0x0F, 0x7A, 0x3D)   # 预期回本行文字（深绿）
 
 # 各产品在「每5年」基准之外额外展示的年份：信守明天加第8年、世誉财富加第4年与第1年、骏誉财富补前四年
 EXTRA_ROWS_YEARS = {"TRST": {8}, "PRMESP": {4, 1}, "PACE": {1, 2, 3, 4}, "CIM3": {1}, "CIE3": {1}, "CIP2": {1}}
+# 悲观情景页开关（当前暂不输出，改 True 即可恢复）
+SHOW_PESSIMISTIC = False
 # 预期回本年份（该年度退保价值达到已缴保费）：表格中整行绿色高亮 + 年度后标 ★
 BREAKEVEN_YEARS = {"TRST": 8, "PRMESP": 4, "PACE": 5}
 
@@ -342,7 +344,7 @@ def add_base_slides(prs, blank, data, rate=6.8):
         return o.get("pessimistic") if isinstance(o, dict) else None
     has_pes = has_opt and any(isinstance(v, dict) and v.get("pessimistic")
                               for v in data["optimistic"].values())
-    if has_pes:
+    if has_pes and SHOW_PESSIMISTIC:
         # 悲观情景下「预期回本」只在真实达标时标注，避免数值与标记矛盾
         be_pes_ok = None
         pes_be_index = None
