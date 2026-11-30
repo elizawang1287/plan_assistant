@@ -1700,7 +1700,7 @@ def parse_pdf(pdf_path):
         product_advantage = None
     return {
         "product_code": product,
-        "product_name": PRODUCT_NAMES.get(product, product),
+        "product_name": PRODUCT_NAMES.get(product) or FAMILY_PRODUCT_NAMES.get(product, product),
         "category": PRODUCT_CONFIG.get(product, {}).get("category", "其他"),
         "render_type": PRODUCT_CONFIG.get(product, {}).get("render_type", "savings"),
         "basic": basic,

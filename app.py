@@ -174,6 +174,9 @@ def _download_name(data, suffix=""):
         parts.append(f"{b['anb_age']}岁")
     rt = (data or {}).get("render_type") or ""
     cat = (data or {}).get("category") or ""
+    if rt == "medical" or (not rt and "医疗" in cat):
+        # 医疗险只看产品名 + 年龄
+        return "_".join(parts) + suffix
     is_savings = rt == "savings" or (not rt and ("储蓄" in cat))
     if is_savings or not b.get("basic_amount"):
         label, amount = "总保费", (b.get("total_premium")

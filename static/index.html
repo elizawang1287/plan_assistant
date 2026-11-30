@@ -1088,6 +1088,10 @@ function outName(ext){
   const age = b.anb_age ? `${b.anb_age}岁` : '';
   const rt = (lastData && lastData.render_type) || '';
   const cat = (lastData && lastData.category) || '';
+  if (rt === 'medical' || (!rt && cat.indexOf('医疗') >= 0)) {
+    // 医疗险只看产品名 + 年龄
+    return [prod, age].filter(Boolean).join('_') + ext;
+  }
   const isSavings = rt === 'savings' || (!rt && cat.indexOf('储蓄') >= 0);
   let label, amount;
   if (isSavings || !b.basic_amount) {
