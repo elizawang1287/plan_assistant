@@ -591,7 +591,9 @@ function render(data, fname){
     const kHtml = keyRows.map(r =>
       `<tr><td>第${r.year}年${r.year===wall.year?(`（${r.age}岁）`):''}</td>
         <td>${wU(r.surrender)}</td>
-        <td>${fmtW(r.surrender)}</td></tr>`).join('');
+        <td>${fmtW(r.surrender)}</td>
+        <td>${r.accumulated ? wU(r.accumulated) : '/'}</td>
+        <td>${r.accumulated ? fmtW(r.accumulated) : '/'}</td></tr>`).join('');
     // 提取构成概览（计划书「现金价值提取概览」口径）：保证 / 非保证拆分
     const ov = w.overview;
     let ovHtml = '';
@@ -623,7 +625,7 @@ function render(data, fname){
       <div class="divider"></div>
       <div class="w-big">提取后账户剩余的总现金价值</div>
       <table class="w-table" style="margin-top:10px;">
-        <tr><th>保单年度</th><th>${vcur}（剩余价值）</th><th>${curLabel}（约）</th></tr>
+        <tr><th>保单年度</th><th>${vcur}（剩余价值）</th><th>${curLabel}（约）</th><th>累计提取（${vcur}）</th><th>累计提取（${curLabel}约）</th></tr>
         ${kHtml}
       </table>
       <div class="narr" style="margin-top:10px;">

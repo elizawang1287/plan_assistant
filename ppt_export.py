@@ -945,9 +945,14 @@ def add_withdrawal_slide(prs, blank, data, rate=6.8, label=None):
             return f"第 {x['year']} 年（{x['age']} 岁）"
         return f"第 {x['year']} 年"
     rem_rows = [[_wlabel(x),
-                 _wan(x["surrender"]), _rmb(x["surrender"], rate)] for x in key]
-    _build_table(slide, table_y, [["保单年度", cur + "（剩余价值）", f"{cl}（约）"]], rem_rows,
-                 col_w=[2.62, 2.3, 2.3], row_h=0.40, hdr_size=18, data_size=14, red_cols=[2])
+                 _wan(x["surrender"]), _rmb(x["surrender"], rate),
+                 _wan(x["accumulated"]) if x.get("accumulated") else "—",
+                 _rmb(x["accumulated"], rate) if x.get("accumulated") else "—"] for x in key]
+    c_usd = "USD" if cur == "美元" else ("HKD" if "港" in cur else cur)
+    c_local = "HKD" if "港" in cl else "RMB"
+    _build_table(slide, table_y, [["保单年度", f"剩余价值({c_usd})", f"约({c_local})",
+                                   f"累计提取({c_usd})", f"累计提取({c_local})"]], rem_rows,
+                 col_w=[1.80, 1.45, 1.35, 1.20, 1.25], row_h=0.40, hdr_size=13, data_size=13, red_cols=[2, 4])
     if wall["year"] > wlast["year"]:
         narr = [(f"提取至{wlast['age']}岁（第{wlast['year']}年）后不再领取，账户继续滚存，"
                  f"至{wall['age']}岁账户还剩近 ", DARK, False),
