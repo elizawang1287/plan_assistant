@@ -162,20 +162,30 @@ async def parse_plan(file: UploadFile = File(...)):
     return JSONResponse(result)
 
 
+def _download_name(data, suffix=""):
+    """下载文件名：产品名_年龄_总保费_缴费年限。"""
+    b = (data or {}).get("basic", {}) or {}
+    prod = (data or {}).get("product_name", "") or "计划书"
+    prod = prod.replace("保险计划", "").replace(" ", "").strip() or "计划书"
+    parts = [prod]
+    if b.get("anb_age"):
+        parts.append(f"{b['anb_age']}岁")
+    prem = b.get("total_premium") or ((b.get("annual_premium") or 0) * (b.get("pay_years") or 1))
+    if prem:
+        parts.append(f"总保费{round(prem / 10000, 1):g}万")
+    pay = b.get("pay_years")
+    if pay:
+        parts.append("趸缴" if pay <= 1 else f"{pay}年缴")
+    return "_".join(parts) + suffix
+
+
 @app.post("/api/export-ppt")
 async def export_ppt(payload: dict = None):
     try:
         rate = float((payload or {}).get("rate", 6.8))
         discount = (payload or {}).get("discount") or None
         buf = ppt_export.build_pptx(payload, rate, discount=discount)
-        # 生成文件名：产品+年龄+性别+保额
-        b = (payload or {}).get("basic", {}) or {}
-        age = b.get("anb_age", "")
-        gender = b.get("gender", "")
-        prod_name = (payload or {}).get("product_name", "") or "保险方案"
-        sa = b.get("sum_assured", 0) or 0
-        sa_wan = round(sa / 10000, 1) if sa else 0
-        fname = f"{prod_name}-{age}岁{gender}-保额{sa_wan}万.pptx"
+        fname = _download_name(payload, ".pptx")
         # 文件名编码（中文）
         from urllib.parse import quote
         fname_enc = quote(fname)
@@ -200,14 +210,7 @@ async def export_combined(payload: dict = None):
         for v in variants:
             v["curLabel"] = cl
         buf = ppt_export.build_combined_pptx(base, variants, rate, discount=discount)
-        # 生成文件名：产品+年龄+性别+保额
-        b = base.get("basic", {}) or {}
-        age = b.get("anb_age", "")
-        gender = b.get("gender", "")
-        prod_name = base.get("product_name", "") or "保险方案"
-        sa = b.get("sum_assured", 0) or 0
-        sa_wan = round(sa / 10000, 1) if sa else 0
-        fname = f"{prod_name}-{age}岁{gender}-保额{sa_wan}万-多提取方案.pptx"
+        fname = _download_name(base, "_多方案.pptx")
         from urllib.parse import quote
         fname_enc = quote(fname)
         return StreamingResponse(

@@ -1081,6 +1081,17 @@ $('#btnCopy').onclick = async () => {
   await navigator.clipboard.writeText($('#summaryText').value);
   $('#status').textContent = '摘要已复制 ✓';
 };
+// 下载文件名：产品名_年龄_总保费_缴费年限(+后缀)
+function outName(ext){
+  const b = (lastData && lastData.basic) || {};
+  const prod = ((lastData && lastData.product_name) || '计划书').replace(/保险计划/g,'').replace(/\s/g,'');
+  const age = b.anb_age ? `${b.anb_age}岁` : '';
+  const prem = b.total_premium || ((b.annual_premium||0) * (b.pay_years||1)) || b.basic_amount || 0;
+  const premTxt = prem ? `总保费${(prem/10000).toFixed(1).replace(/\.0$/,'')}万` : '';
+  const pay = b.pay_years || 0;
+  const payTxt = pay ? (pay <= 1 ? '趸缴' : `${pay}年缴`) : '';
+  return [prod, age, premTxt, payTxt].filter(Boolean).join('_') + ext;
+}
 $('#btnImg').onclick = async () => {
   if (!lastData) return;
   $('#status').textContent = '正在生成PPT…';
@@ -1102,10 +1113,7 @@ $('#btnImg').onclick = async () => {
   });
   if (!res.ok) { $('#status').textContent = '导出失败'; return; }
   const blob = await res.blob();
-  const b = lastData.basic || {};
-  const prod = (lastData.product_name || '计划书').replace(/保险计划/g,'').replace(/\s/g,'');
-  const prem = ((b.basic_amount||0)/10000).toFixed(1).replace(/\.0$/,'');
-  const sug = multi ? `${prod}_${b.anb_age||''}岁_${prem}万_多方案.pptx` : `${prod}_${b.anb_age||''}岁_${prem}万.pptx`;
+  const sug = outName(multi ? '_多方案.pptx' : '.pptx');
   // 直接用普通下载方式，不用showSaveFilePicker（改地址会被浏览器阻止）
   const a = document.createElement('a');
   a.download = sug;
@@ -1119,10 +1127,7 @@ $('#btnLong').onclick = async () => {
   try {
     const c = await html2canvas(card, {backgroundColor:'#ffffff', scale:2});
     const blob = await new Promise(r => c.toBlob(r, 'image/png'));
-    const b = lastData.basic || {};
-    const prod = (lastData.product_name || '计划书').replace(/保险计划/g,'').replace(/\s/g,'');
-    const prem = ((b.basic_amount||0)/10000).toFixed(1).replace(/\.0$/,'');
-    const sug = `${prod}_${b.anb_age||''}岁_${prem}万_长图.png`;
+    const sug = outName('_长图.png');
     // 直接用普通下载方式，不用showSaveFilePicker（改地址会被浏览器阻止）
     const a = document.createElement('a');
     a.download = sug;
