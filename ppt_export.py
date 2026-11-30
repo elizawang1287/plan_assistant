@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """把解析结果生成为 .pptx（仿保诚参考PPT版式：A4竖版、红表头、表格铺满、双行分组表头）。
 支持单份与多提取方案组合：基础表(投入/正常/乐观/保证)只出一次，每个提取方案各出一页。
 
@@ -255,7 +255,9 @@ def _use_year_label(data_rows):
 
 def _ylab(r, last, use_year=True):
     if r.get("is_age_marker"):
-        # 年龄标记行：若年份可由年龄推算（year 存在），统一显示"第X年"，与其余行一致
+        # 年龄标记行：同时给出年份与年龄，与网页长图完全一致
+        if r.get("year") and r.get("age"):
+            return f"第 {r['year']} 年（{r['age']} 岁）"
         if r.get("year"):
             return f"第 {r['year']} 年"
         return f"{r['age']}岁"
@@ -309,7 +311,7 @@ def add_base_slides(prs, blank, data, rate=6.8):
         c = f"{float(r['compound_pct']):.2f}%" if (r.get("compound_pct") is not None and r["compound_pct"] > 0) else "/"
         normal_rows.append([ylab(r), _wan(r["surrender"]), _rmb(r["surrender"], rate), s, c])
     _build_table(slide, 2.05, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], normal_rows,
-                 col_w=[1.6, 1.8, 1.6, 1.1, 1.1], row_h=0.42, hdr_size=18, data_size=14, red_cols=[2],
+                 col_w=[1.95, 1.68, 1.52, 1.03, 1.04], row_h=0.42, hdr_size=18, data_size=14, red_cols=[2],
                  be_index=be_index)
     _box(slide, "剩余资金可一次性取出，或传承给下一代", 0.52, 10.95, 7.22, size=16, color=RED, align=PP_ALIGN.CENTER)
     _footer(slide, rate, cl, be_note)
@@ -331,7 +333,7 @@ def add_base_slides(prs, blank, data, rate=6.8):
             c = f"{float(oc):.2f}%" if (oc is not None and oc > 0) else "/"
             opt_rows.append([ylab(r), _wan(opt_of(r)), _rmb(opt_of(r), rate), s, c])
         _build_table(slide, 1.14, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], opt_rows,
-                     col_w=[1.6, 1.8, 1.6, 1.1, 1.1], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
+                     col_w=[1.95, 1.68, 1.52, 1.03, 1.04], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
                      be_index=be_index)
         _box(slide, "长远受每年 6.5% 客户总内部回报率规限，乐观与正常情景趋于一致",
              0.52, 11.0, 7.22, size=16, color=RED, align=PP_ALIGN.CENTER)
@@ -376,7 +378,7 @@ def add_base_slides(prs, blank, data, rate=6.8):
             c = f"{float(pc):.2f}%" if (pc is not None and pc > 0) else "/"
             pes_rows.append([ylab_pes(r), _wan(pv), _rmb(pv, rate), s, c])
         _build_table(slide, 1.14, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], pes_rows,
-                     col_w=[1.6, 1.8, 1.6, 1.1, 1.1], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
+                     col_w=[1.95, 1.68, 1.52, 1.03, 1.04], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
                      be_index=pes_be_index)
         _box(slide, "悲观情景仅作参考，非保证利益可能随投资回报调整",
              0.52, 11.0, 7.22, size=16, color=RED, align=PP_ALIGN.CENTER)
@@ -394,8 +396,8 @@ def add_base_slides(prs, blank, data, rate=6.8):
         _build_table(slide, 1.25,
                      [["保单年度", "保证收益", "", "非保证收益", ""],
                       ["", cur, f"{cl}（约）", cur, f"{cl}（约）"]],
-                     g_rows, col_w=[1.34, 1.41, 1.24, 1.52, 1.71], row_h=0.44,
-                     two_row_header=True, hdr_size=18, hdr2_size=14, data_size=14,
+                     g_rows, col_w=[1.92, 1.24, 1.12, 1.42, 1.52], row_h=0.44,
+                     two_row_header=True, hdr_size=18, hdr2_size=14, data_size=13,
                      zebra=False, red_cols=[2, 4], be_index=be_index)
         _box(slide, "保证收益为保险公司承诺的最低现金价值，不包含非保证红利与终期分红",
              0.43, 11.0, 7.38, size=16, color=GRAY, align=PP_ALIGN.CENTER)
@@ -435,7 +437,7 @@ def add_cim3_slides(prs, blank, data, rate=6.8):
     has_gap = any(r.get("is_age_marker") and r["year"] != last_y for r in rows)
     age = b.get("anb_age", "")
     if has_gap:
-        ylab = lambda r: (f"{r['age']}岁") if r.get("is_age_marker") else f"第 {r['year']} 年"
+        ylab = lambda r: (f"第 {r['year']} 年（{r['age']} 岁）" if (r.get("year") and r.get("age")) else f"{r['age']}岁") if r.get("is_age_marker") else f"第 {r['year']} 年"
     else:
         ylab = lambda r: f"第 {r['year']} 年"
 
@@ -654,7 +656,7 @@ def add_encash_slides(prs, blank, data, rate=6.8):
     has_gap = any(r.get("is_age_marker") and r["year"] != last_y for r in rows)
     age = b.get("anb_age", "")
     if has_gap:
-        ylab = lambda r: (f"{r['age']}岁") if r.get("is_age_marker") else f"第 {r['year']} 年"
+        ylab = lambda r: (f"第 {r['year']} 年（{r['age']} 岁）" if (r.get("year") and r.get("age")) else f"{r['age']}岁") if r.get("is_age_marker") else f"第 {r['year']} 年"
     else:
         ylab = lambda r: f"第 {r['year']} 年"
 

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
@@ -361,7 +361,7 @@ function render(data, fname){
   const beYear = BREAKEVEN_YEARS[data.product_code] || null;
   const isBE = r => !!beYear && !r.is_age_marker && r.year === beYear;
   const ylab = r => {
-    if (r.is_age_marker) return `${r.age}岁`;
+    if (r.is_age_marker) return (r.year && r.age) ? `第${r.year}年（${r.age}岁）` : `${r.age}岁`;
     return `第${r.year}年` + (isBE(r) ? '<span class="be-tag">预期回本</span>' : '');
   };
 
@@ -470,7 +470,9 @@ function render(data, fname){
       const pesVal = (o && o.pessimistic != null) ? o.pessimistic : null;
       const beOk = isBE(r) && pesVal != null && r.paid > 0 && pesVal >= r.paid;
       const cls = r.is_age_marker ? ' class="age-row"' : (beOk ? ' class="be-row"' : '');
-      const yl = r.is_age_marker ? `${r.age}岁` : (`第${r.year}年` + (beOk ? '<span class="be-tag">预期回本</span>' : ''));
+      const yl = r.is_age_marker
+        ? ((r.year && r.age) ? `第${r.year}年（${r.age}岁）` : `${r.age}岁`)
+        : (`第${r.year}年` + (beOk ? '<span class="be-tag">预期回本</span>' : ''));
       if (pesVal == null) {
         return `<tr${cls}><td>${yl}</td><td>—</td><td>—</td><td>/</td><td>/</td></tr>`;
       }
@@ -744,7 +746,7 @@ function renderCIM3(data, fname){
   const wU = fmtUnit;                  // 美元列
   const fmtW = v => fmtUnit(v * rate); // 人民币/港币换算列
   const rowCls = r => r.is_age_marker ? ' class="age-row"' : '';
-  const ylab = r => hasGap ? (r.is_age_marker ? `${r.age}岁` : `第${r.year}年`) : `第${r.year}年`;
+  const ylab = r => hasGap ? (r.is_age_marker ? ((r.year && r.age) ? `第${r.year}年（${r.age}岁）` : `${r.age}岁`) : `第${r.year}年`) : `第${r.year}年`;
   const money = (label, v) => `<tr><td>${label}</td><td>${v!=null?fmt(v):'-'}</td><td>${v!=null?fmtW(v):'-'}</td></tr>`;
   const basicHtml = `
     <table class="w-table" style="margin-bottom:10px;">
@@ -941,7 +943,7 @@ function renderENCASH(data, fname){
   const wU = fmtUnit;
   const fmtW = v => fmtUnit(v * rate);
   const rowCls = r => r.is_age_marker ? ' class="age-row"' : '';
-  const ylab = r => hasGap ? (r.is_age_marker ? `${r.age}岁` : `第${r.year}年`) : `第${r.year}年`;
+  const ylab = r => hasGap ? (r.is_age_marker ? ((r.year && r.age) ? `第${r.year}年（${r.age}岁）` : `${r.age}岁`) : `第${r.year}年`) : `第${r.year}年`;
   const money = (label, v) => `<tr><td>${label}</td><td>${v!=null?fmt(v):'-'}</td><td>${v!=null?fmtW(v):'-'}</td></tr>`;
   const basicHtml = `
     <table class="w-table" style="margin-bottom:10px;">
