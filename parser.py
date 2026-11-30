@@ -1029,8 +1029,8 @@ def parse_optimistic(text, anb_age):
     n = len(lines)
     while i < n:
         ln = lines[i]
-        # 遇到身故赔偿表（8列）就停
-        if "身故賠償" in ln and "不同投資回報" in ln:
+        # 遇到身故赔偿情景表就停（该表是另一个 8 列表）
+        if "身故賠償" in ln:
             break
         
         # 处理纯数字年份
@@ -1039,6 +1039,12 @@ def parse_optimistic(text, anb_age):
         if PLAIN_NUM.match(ln) and 1 <= int(ln) <= 101:
             year = int(ln)
             age = (anb_age + year) if anb_age else None
+            # 年份行后面必须跟金额行：带千分位的金额，或明显不可能是年份的大数；
+            # 否则它是上一行余下的尾列（如特別紅利 90）
+            nxt = lines[i + 1] if i + 1 < n else ""
+            follows_money = bool(NUM.match(nxt)) or (bool(VAL.match(nxt)) and _to_num(nxt) > 101)
+            if not follows_money:
+                year = None
         else:
             # 处理@ANB XX歲格式
             m = ANB.search(ln)
