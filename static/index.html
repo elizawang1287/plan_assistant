@@ -1081,16 +1081,26 @@ $('#btnCopy').onclick = async () => {
   await navigator.clipboard.writeText($('#summaryText').value);
   $('#status').textContent = '摘要已复制 ✓';
 };
-// 下载文件名：产品名_年龄_总保费_缴费年限(+后缀)
+// 下载文件名：产品名_年龄_金额_缴费年限（储蓄类取总保费，危疾/保障类取保额）
 function outName(ext){
   const b = (lastData && lastData.basic) || {};
   const prod = ((lastData && lastData.product_name) || '计划书').replace(/保险计划/g,'').replace(/\s/g,'');
   const age = b.anb_age ? `${b.anb_age}岁` : '';
-  const prem = b.total_premium || ((b.annual_premium||0) * (b.pay_years||1)) || b.basic_amount || 0;
-  const premTxt = prem ? `总保费${(prem/10000).toFixed(1).replace(/\.0$/,'')}万` : '';
+  const rt = (lastData && lastData.render_type) || '';
+  const cat = (lastData && lastData.category) || '';
+  const isSavings = rt === 'savings' || (!rt && cat.indexOf('储蓄') >= 0);
+  let label, amount;
+  if (isSavings || !b.basic_amount) {
+    label = '总保费';
+    amount = b.total_premium || ((b.annual_premium||0) * (b.pay_years||1));
+  } else {
+    label = '保额';
+    amount = b.basic_amount;
+  }
+  const amtTxt = amount ? `${label}${(amount/10000).toFixed(1).replace(/\.0$/,'')}万` : '';
   const pay = b.pay_years || 0;
   const payTxt = pay ? (pay <= 1 ? '趸缴' : `${pay}年缴`) : '';
-  return [prod, age, premTxt, payTxt].filter(Boolean).join('_') + ext;
+  return [prod, age, amtTxt, payTxt].filter(Boolean).join('_') + ext;
 }
 $('#btnImg').onclick = async () => {
   if (!lastData) return;

@@ -163,16 +163,25 @@ async def parse_plan(file: UploadFile = File(...)):
 
 
 def _download_name(data, suffix=""):
-    """下载文件名：产品名_年龄_总保费_缴费年限。"""
+    """下载文件名：产品名_年龄_金额_缴费年限。
+    储蓄类用「总保费」，危疾/寿险等保障类用「保额」。
+    """
     b = (data or {}).get("basic", {}) or {}
     prod = (data or {}).get("product_name", "") or "计划书"
     prod = prod.replace("保险计划", "").replace(" ", "").strip() or "计划书"
     parts = [prod]
     if b.get("anb_age"):
         parts.append(f"{b['anb_age']}岁")
-    prem = b.get("total_premium") or ((b.get("annual_premium") or 0) * (b.get("pay_years") or 1))
-    if prem:
-        parts.append(f"总保费{round(prem / 10000, 1):g}万")
+    rt = (data or {}).get("render_type") or ""
+    cat = (data or {}).get("category") or ""
+    is_savings = rt == "savings" or (not rt and ("储蓄" in cat))
+    if is_savings or not b.get("basic_amount"):
+        label, amount = "总保费", (b.get("total_premium")
+                                  or ((b.get("annual_premium") or 0) * (b.get("pay_years") or 1)))
+    else:
+        label, amount = "保额", b.get("basic_amount")
+    if amount:
+        parts.append(f"{label}{round(amount / 10000, 1):g}万")
     pay = b.get("pay_years")
     if pay:
         parts.append("趸缴" if pay <= 1 else f"{pay}年缴")
