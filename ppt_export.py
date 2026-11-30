@@ -38,10 +38,10 @@ BE_FILL = RGBColor(0xE6, 0xF6, 0xEC)   # 预期回本行底色（浅绿）
 BE_TEXT = RGBColor(0x0F, 0x7A, 0x3D)   # 预期回本行文字（深绿）
 
 
-# 各产品在「每5年」基准之外额外展示的年份：信守明天加第8年、世誉财富加第4年
-EXTRA_ROWS_YEARS = {"TRST": {8}, "PRMESP": {4}, "CIM3": {1}, "CIE3": {1}, "CIP2": {1}}
+# 各产品在「每5年」基准之外额外展示的年份：信守明天加第8年、世誉财富加第4年与第1年、骏誉财富补前四年
+EXTRA_ROWS_YEARS = {"TRST": {8}, "PRMESP": {4, 1}, "PACE": {1, 2, 3, 4}, "CIM3": {1}, "CIE3": {1}, "CIP2": {1}}
 # 预期回本年份（该年度退保价值达到已缴保费）：表格中整行绿色高亮 + 年度后标 ★
-BREAKEVEN_YEARS = {"TRST": 8, "PRMESP": 4}
+BREAKEVEN_YEARS = {"TRST": 8, "PRMESP": 4, "PACE": 5}
 
 
 def pick_rows(data_rows, extra_years=None):
@@ -343,6 +343,22 @@ def add_base_slides(prs, blank, data, rate=6.8):
     has_pes = has_opt and any(isinstance(v, dict) and v.get("pessimistic")
                               for v in data["optimistic"].values())
     if has_pes:
+        # 悲观情景下「预期回本」只在真实达标时标注，避免数值与标记矛盾
+        be_pes_ok = None
+        pes_be_index = None
+        if be_index is not None:
+            be_row = rows[be_index]
+            pv_be = pes_of(be_row)
+            if pv_be is not None and be_row.get("paid") and pv_be >= be_row["paid"]:
+                be_pes_ok = be_row["year"]
+                pes_be_index = be_index
+
+        def ylab_pes(r):
+            s = _ylab(r, last, uy)
+            if be_pes_ok and not r.get("is_age_marker") and r.get("year") == be_pes_ok:
+                s += " ★"
+            return s
+
         slide = prs.slides.add_slide(blank)
         _box(slide, "退保价值", 3.43, 0.20, 1.44, size=22, bold=True, color=DARK, align=PP_ALIGN.CENTER)
         _box(slide, "（计划书悲观情景：非保证部分按较低投资回报推算）", 0.52, 0.72, 7.22, size=16, color=DARK, align=PP_ALIGN.CENTER)
@@ -350,20 +366,20 @@ def add_base_slides(prs, blank, data, rate=6.8):
         for r in rows:
             pv = pes_of(r)
             if pv is None:
-                pes_rows.append([ylab(r), "—", "—", "/", "/"])
+                pes_rows.append([ylab_pes(r), "—", "—", "/", "/"])
                 continue
             ps_ = r.get("pes_simple_pct")
             pc = r.get("pes_compound_pct")
             s = f"{float(ps_):.2f}%" if (ps_ is not None and ps_ > 0) else "/"
             c = f"{float(pc):.2f}%" if (pc is not None and pc > 0) else "/"
-            pes_rows.append([ylab(r), _wan(pv), _rmb(pv, rate), s, c])
+            pes_rows.append([ylab_pes(r), _wan(pv), _rmb(pv, rate), s, c])
         _build_table(slide, 1.14, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], pes_rows,
                      col_w=[1.6, 1.8, 1.6, 1.1, 1.1], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
-                     be_index=be_index)
+                     be_index=pes_be_index)
         _box(slide, "悲观情景仅作参考，非保证利益可能随投资回报调整",
              0.52, 11.0, 7.22, size=16, color=RED, align=PP_ALIGN.CENTER)
         _box(slide, "悲观预期", 6.93, 10.76, 0.97, size=12, color=INK0, align=PP_ALIGN.LEFT)
-        _footer(slide, rate, cl, be_note)
+        _footer(slide, rate, cl, be_note if pes_be_index is not None else None)
 
     # === Slide 3：保证 vs 非保证 ===
     if has_opt:

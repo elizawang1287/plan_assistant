@@ -303,10 +303,10 @@ function setGroup(i){
   render(g.variants[0], g.variants[0]._fname);
 }
 
-// 各产品在「每5年」基准之外额外指定要展示的年份：信守明天加第8年、世誉财富加第4年
-const EXTRA_ROWS_YEARS = {TRST:[8], PRMESP:[4], CIM3:[1], CIE3:[1], CIP2:[1]};
+// 各产品在「每5年」基准之外额外指定要展示的年份：信守明天加第8年、世誉财富加第4年与第1年、骏誉财富补前四年
+const EXTRA_ROWS_YEARS = {TRST:[8], PRMESP:[4,1], PACE:[1,2,3,4], CIM3:[1], CIE3:[1], CIP2:[1]};
 // 预期回本年份（该保单年度退保价值达到已缴保费）：表格中绿色高亮标注「预期回本」
-const BREAKEVEN_YEARS = {TRST:8, PRMESP:4};
+const BREAKEVEN_YEARS = {TRST:8, PRMESP:4, PACE:5};
 function pickRows(rows, productCode){
   if (!rows || rows.length === 0) return [];
   // 终身寿险（PVPP 雍誉非凡 / PVP 雍誉终身）：计划书列示的年度节点全部呈现，不做抽样
@@ -461,15 +461,19 @@ function render(data, fname){
   };
 
   // 悲观预期退保价值表行（口径与乐观表一致；悲观值缺失的年份不套用正常值，显示「—」）
+  // 「预期回本」标记只在悲观退保价值也达到已缴保费时才标，避免与数值矛盾
   const renderPesTable = (opts) => {
     return rows.map(r=>{
       const o = data.optimistic[r.year];
       const pesVal = (o && o.pessimistic != null) ? o.pessimistic : null;
+      const beOk = isBE(r) && pesVal != null && r.paid > 0 && pesVal >= r.paid;
+      const cls = r.is_age_marker ? ' class="age-row"' : (beOk ? ' class="be-row"' : '');
+      const yl = r.is_age_marker ? `${r.age}岁` : (`第${r.year}年` + (beOk ? '<span class="be-tag">预期回本</span>' : ''));
       if (pesVal == null) {
-        return `<tr${rowCls(r)}><td>${ylab(r)}</td><td>—</td><td>—</td><td>/</td><td>/</td></tr>`;
+        return `<tr${cls}><td>${yl}</td><td>—</td><td>—</td><td>/</td><td>/</td></tr>`;
       }
       const { simple, compound } = calcActualPct(Object.assign({}, r, { surrender: pesVal }), opts);
-      return `<tr${rowCls(r)}><td>${ylab(r)}</td><td${preciseTip(pesVal, cur)}>${wU(pesVal)}</td><td${preciseTip(Math.round(pesVal * rate), curLabel)}>${wR(pesVal)}</td><td>${pctStr(simple)}</td><td>${pctStr(compound)}</td></tr>`;
+      return `<tr${cls}><td>${yl}</td><td${preciseTip(pesVal, cur)}>${wU(pesVal)}</td><td${preciseTip(Math.round(pesVal * rate), curLabel)}>${wR(pesVal)}</td><td>${pctStr(simple)}</td><td>${pctStr(compound)}</td></tr>`;
     }).join('');
   };
 
