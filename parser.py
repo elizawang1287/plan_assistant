@@ -25,6 +25,7 @@ PRODUCT_NAMES = {
     "LFRE2": "自主未来保险计划 II",
     "PHOR": "诚誉财富保险计划",
     "PACE": "骏誉财富保险计划",
+    "EGC": "隽富多元货币计划",
     "CIT2": "守护健康危疾定期保II",
     "PVPP": "雍誉非凡终身寿险",
     "PVP": "雍誉终身人寿保险计划",
@@ -79,6 +80,13 @@ PRODUCT_CONFIG = {
     },
     "PACE": {
         "keywords": ["PACE", "駿譽財富", "骏誉财富"],
+        "category": "储蓄/退休",
+        "render_type": "savings",
+        "extra_years": set(),
+        "breakeven_year": None,
+    },
+    "EGC": {
+        "keywords": ["EGC", "雋富多元貨幣", "隽富多元货币"],
         "category": "储蓄/退休",
         "render_type": "savings",
         "extra_years": set(),
@@ -1736,6 +1744,7 @@ FAMILY_PRODUCT_NAMES = {
     "PLP2": "PLP2 美好人寿II",
     "PHOR": "PHOR 诚誉财富保险计划",
     "PACE": "PACE 骏誉财富保险计划",
+    "EGC": "EGC 隽富多元货币计划",
     "PVPP": "PVPP 雍誉非凡终身寿险",
     "PVP": "PVP 雍誉终身人寿保险计划",
 }
@@ -1745,6 +1754,7 @@ FAMILY_PRODUCT_CATEGORY = {
     "TRST": "储蓄/退休",
     "PHOR": "储蓄/退休",
     "PACE": "储蓄/退休",
+    "EGC": "储蓄/退休",
     "CIM3": "危疾",
     "CIE3": "危疾",
     "CIP2": "危疾",

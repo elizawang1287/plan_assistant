@@ -545,7 +545,7 @@ function render() {
     html += '</tr></thead><tbody>';
     const { rate: currRate } = getCurr();
     keyRows.forEach(r0 => {
-      const yearLabel = r0.is_age_marker ? `${r0.age}岁（第${r0.year}年）` : `第${r0.year}年`;
+      const yearLabel = r0.is_age_marker ? `第${r0.year}年（${r0.age}岁）` : `第${r0.year}年`;
       html += `<tr><td style="font-weight:700;border:1px solid #ccc;padding:6px;text-align:center">${yearLabel}</td>`;
       detailData.forEach(p => {
         const row = (p.rows||[]).find(r => r.year === r0.year);
@@ -576,7 +576,7 @@ function render() {
     });
     html += '</tr></thead><tbody>';
     keyRows.forEach(r0 => {
-      const yearLabel = r0.is_age_marker ? `${r0.age}岁（第${r0.year}年）` : `第${r0.year}年`;
+      const yearLabel = r0.is_age_marker ? `第${r0.year}年（${r0.age}岁）` : `第${r0.year}年`;
       html += `<tr><td style="font-weight:700;border:1px solid #ccc;padding:6px;text-align:center">${yearLabel}</td>`;
       detailData.forEach(p => {
         const row = (p.rows||[]).find(r => r.year === r0.year);

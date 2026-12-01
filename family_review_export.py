@@ -113,7 +113,7 @@ def _extract_extraction_plan(pdf_path, product_code=""):
     import os
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from parser import parse_withdrawal
+    from parser import parse_withdrawal, PRODUCT_NAMES
 
     doc = fitz.open(pdf_path)
     result = {}
@@ -134,7 +134,11 @@ def _extract_extraction_plan(pdf_path, product_code=""):
                 break
 
     result["product_code"] = product_code
-    result["product_name"] = product_names.get(product_code, product_code)
+    result["product_name"] = (
+        product_names.get(product_code)
+        or PRODUCT_NAMES.get(product_code)
+        or product_code
+    )
 
     # 提取年龄和性别
     for i in range(min(10, len(doc))):
@@ -150,16 +154,47 @@ def _extract_extraction_plan(pdf_path, product_code=""):
         if result.get("age") and result.get("gender"):
             break
 
-    # 把第12-22页的文本拼起来，让parse_withdrawal自己找位置
+    # 优先按页内特征定位提取表所在页（不同产品、不同提取方案的页码差异很大；
+    # 例如 EGC 的现金价值提取表在第 4-5 页），定位不到再用 12-22 页兜底。
+    extract_pages = []
+    tbl_pages = []
+    for i in range(len(doc)):
+        text = doc[i].get_text()
+        if "該年度提取" in text or "该年度提取" in text:
+            extract_pages.append(i)
+        elif ("保單年度" in text or "保单年度" in text) and (
+            "退保價值" in text or "退保价值" in text
+        ):
+            tbl_pages.append(i)
+    if not extract_pages:
+        extract_pages = tbl_pages
+    if not extract_pages:
+        extract_pages = [i for i in range(12, min(22, len(doc)))]
+
     all_text = ""
-    for i in range(12, min(22, len(doc))):
+    for i in extract_pages:
         all_text += doc[i].get_text() + "\n"
 
     # anb_age 暂时传0，后面可以优化
-    withdrawal_data = parse_withdrawal(all_text, 0, product_code)
+    from parser import parse_pdf as _parse_pdf
+    withdrawal_data = None
+    try:
+        withdrawal_data = (_parse_pdf(pdf_path) or {}).get("withdrawal")
+    except Exception:
+        withdrawal_data = None
+    if not (withdrawal_data and withdrawal_data.get("rows")):
+        withdrawal_data = parse_withdrawal(all_text, 0, product_code)
     if withdrawal_data:
         result["start_year"] = withdrawal_data.get("start_year")
         result["annual_extraction"] = withdrawal_data.get("annual_withdrawal")
+
+    # 概览页缺失时（部分新版计划书没有「概覽」页，如 EGC），按提取表自行合计
+    if withdrawal_data and withdrawal_data.get("rows"):
+        w_rows = withdrawal_data["rows"]
+        if "total_extraction" not in result:
+            result["total_extraction"] = sum(float(r.get("withdrawal") or 0) for r in w_rows)
+        if "surrender_value_101" not in result:
+            result["surrender_value_101"] = float(w_rows[-1].get("surrender") or 0)
 
     # 概览页：提取总额、101岁退保价值
     # 优先按页内标题「補充說明摘要之概覽」定位；不同版本/提取年份页码会变化，
@@ -318,6 +353,7 @@ _PRODUCT_KEYWORDS = {
     "CIE": ["危疾首護", "危疾首护", "CIE"],
     "PHOR": ["誠譽", "诚誉", "PHOR"],
     "LFRE": ["雋珀", "隽珀", "LFRE"],
+    "EGC": ["雋富", "隽富", "EGC"],
     "PLP": ["美好人生", "PLP"],
     "PLT": ["守護家人", "守护家人", "PLT"],
     "PLJ": ["PLJ"],
