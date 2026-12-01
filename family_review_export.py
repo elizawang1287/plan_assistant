@@ -694,12 +694,20 @@ def _order_extract_paths(policies, extract_paths):
     return ordered
 
 
-def generate_family_review_ppt(policies, client_name="", advisor_name="武安孟", extract_paths=None, shot_paths=None, policy_paths=None):
+def generate_family_review_ppt(policies, client_name="", advisor_name="武安孟", extract_paths=None, shot_paths=None, policy_paths=None, hkd_rate=7.80):
     """生成家庭保单检视PPT（竖版A4）。
     extract_paths: 提取方案文件路径列表（PDF/图片）
     shot_paths: 财务概览文件路径列表（PDF/图片）
     policy_paths: 保单计划书原件列表 [{"path":..., "filename":...}]，详情页按文件名优先配对
+    hkd_rate: 美元兑港币汇率（页面可指定），用于汇总表折算列
     """
+    try:
+        hkd_rate = float(hkd_rate or 7.80)
+    except (TypeError, ValueError):
+        hkd_rate = 7.80
+    if hkd_rate <= 0:
+        hkd_rate = 7.80
+
     extract_paths = extract_paths or []
     shot_paths = shot_paths or []
     policy_paths = policy_paths or []
@@ -754,19 +762,21 @@ def generate_family_review_ppt(policies, client_name="", advisor_name="武安孟
         summary_data.append((name, person_total))
         total_premium += person_total
 
-    # 汇总表（2列：受保人、年缴保费(美元)）
+    # 汇总表（3列：受保人、年缴保费(美元)、折合港币）
     rows = len(summary_data) + 2  # +表头+总计行
-    cols = 2
-    tbl_w = Inches(3.5)
+    cols = 3
+    tbl_w = Inches(5.6)
     tbl_shape = slide.shapes.add_table(rows, cols, Inches(0.4), current_top, tbl_w, Inches(0.35 * rows))
     table = tbl_shape.table
     _remove_table_style(table)
     table.columns[0].width = Inches(2)
-    table.columns[1].width = Inches(1.5)
+    table.columns[1].width = Inches(1.8)
+    table.columns[2].width = Inches(1.8)
 
     # 表头
     _style_cell(table.cell(0, 0), "受保人", bold=True, color=WHITE, size=11, fill=RGBColor(0xFF, 0xC0, 0x00))
     _style_cell(table.cell(0, 1), "年缴保费(美元)", bold=True, color=WHITE, size=11, fill=RGBColor(0xFF, 0xC0, 0x00))
+    _style_cell(table.cell(0, 2), "折合港币(HKD)", bold=True, color=WHITE, size=11, fill=RGBColor(0xFF, 0xC0, 0x00))
 
     # 数据行
     for i, (name, prem) in enumerate(summary_data):
@@ -774,13 +784,20 @@ def generate_family_review_ppt(policies, client_name="", advisor_name="武安孟
         fill = LIGHT_ORANGE if i % 2 == 0 else None
         _style_cell(table.cell(row_idx, 0), name, size=10, fill=fill)
         _style_cell(table.cell(row_idx, 1), f"${prem:,.2f}", size=10, fill=fill)
+        _style_cell(table.cell(row_idx, 2), f"HK${prem * hkd_rate:,.2f}", size=10, fill=fill)
 
     # 总计行
     last_row = rows - 1
     _style_cell(table.cell(last_row, 0), "总保费", bold=True, color=RED, size=11, fill=LIGHT_ORANGE)
     _style_cell(table.cell(last_row, 1), f"${total_premium:,.2f}", bold=True, color=RED, size=11, fill=LIGHT_ORANGE)
+    _style_cell(table.cell(last_row, 2), f"HK${total_premium * hkd_rate:,.2f}", bold=True, color=RED, size=11, fill=LIGHT_ORANGE)
 
-    current_top += Inches(0.35 * rows + 0.3)
+    current_top += Inches(0.35 * rows + 0.12)
+
+    # 汇率说明
+    _add_textbox(slide, Inches(0.4), current_top, Inches(5.6), Inches(0.3),
+                 f"汇率：1 美元 = {hkd_rate:g} 港币（汇率可在生成页面调整）", size=9, color=GRAY)
+    current_top += Inches(0.3)
 
     # ===== 每个人的明细表格 =====
     col_widths = [Inches(0.8), Inches(1.8), Inches(1.0), Inches(0.9), Inches(0.8), Inches(0.9), Inches(0.7), Inches(0.8)]

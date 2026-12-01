@@ -149,6 +149,11 @@
   <!-- 工具栏 -->
   <div class="toolbar">
     <button class="btn btn-primary" id="btnExport" disabled>生成检视 PPT</button>
+    <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#555;">
+      美元兑港币汇率
+      <input id="hkdRate" type="number" step="0.01" min="1" max="20" value="7.80"
+             style="width:80px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;text-align:center;">
+    </label>
     <button class="btn btn-ghost" id="btnClear">清空全部</button>
     <span class="status" id="status"></span>
   </div>
@@ -491,6 +496,10 @@ document.getElementById('btnExport').onclick = async () => {
     const fd = new FormData();
     // 保单数据
     fd.append('policies', JSON.stringify(policies));
+    // 美元兑港币汇率（页面上可指定，用于汇总表折算列）
+    const rateInput = document.getElementById('hkdRate');
+    const hkdRate = rateInput && parseFloat(rateInput.value) > 0 ? parseFloat(rateInput.value) : 7.80;
+    fd.append('hkd_rate', String(hkdRate));
     // 提取方案文件（需要拿到原始File对象，不只是name/size）
     // 之前addExtractFiles只存了name和size，现在要改成存File对象
     // 先临时从input里拿，后面改数据结构

@@ -364,7 +364,8 @@ async def family_review_export_ppt(
     policies: str = Form(...),
     policy_files: List[UploadFile] = File(default=[]),
     extract_files: List[UploadFile] = File(default=[]),
-    shot_files: List[UploadFile] = File(default=[])
+    shot_files: List[UploadFile] = File(default=[]),
+    hkd_rate: str = Form(default="7.80")
 ):
     """生成家庭保单检视PPT。
     FormData:
@@ -415,7 +416,8 @@ async def family_review_export_ppt(
             policies_list,
             extract_paths=extract_paths,
             shot_paths=shot_paths,
-            policy_paths=policy_paths
+            policy_paths=policy_paths,
+            hkd_rate=hkd_rate
         )
         filename = "家庭保单检视.pptx"
         from urllib.parse import quote
