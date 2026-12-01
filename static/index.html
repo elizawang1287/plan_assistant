@@ -304,9 +304,9 @@ function setGroup(i){
 }
 
 // 各产品在「每5年」基准之外额外指定要展示的年份：信守明天加第8年、世誉财富加第4年与第1年、骏誉财富补前四年
-const EXTRA_ROWS_YEARS = {TRST:[8], PRMESP:[4,1], PACE:[1,2,3,4], CIM3:[1], CIE3:[1], CIP2:[1]};
+const EXTRA_ROWS_YEARS = {TRST:[8], PRMESP:[4,1], PACE:[1,2,3,4], EGC:[1,2,3,4,8], CIM3:[1], CIE3:[1], CIP2:[1]};
 // 预期回本年份（该保单年度退保价值达到已缴保费）：表格中绿色高亮标注「预期回本」
-const BREAKEVEN_YEARS = {TRST:8, PRMESP:4, PACE:5};
+const BREAKEVEN_YEARS = {TRST:8, PRMESP:4, PACE:5, EGC:8};
 // 悲观情景表开关（当前暂不显示，改 true 即可恢复）
 const SHOW_PESSIMISTIC = true;
 function pickRows(rows, productCode){
@@ -353,6 +353,9 @@ function render(data, fname){
   const wU = fmtUnit;                  // 美元列
   const fmtW = v => fmtUnit(v * rate); // 人民币/港币换算列
   const wR = v => '约'+fmtW(v);
+  // 表格金额：0 表示当年尚无退保价值，显示「—」而不是 0
+  const wU0 = v => (v === null || v === undefined || v === 0) ? '—' : wU(v);
+  const wR0 = v => (v === null || v === undefined || v === 0) ? '—' : wR(v);
   // 自动判断：前25年里有多少个非年龄标记的年度行；>=10说明是完整年度表，按年份显示；否则按岁数显示
   const yrSet = new Set(data.rows.filter(r=>!r.is_age_marker).map(r=>r.year));
   let annualCount = 0;
@@ -447,7 +450,7 @@ function render(data, fname){
   const renderNormalTable = (opts) => {
     return rows.map(r=>{
       const { simple, compound } = calcActualPct(r, opts);
-      return `<tr${rowCls(r)}><td>${ylab(r)}</td><td${preciseTip(r.surrender, cur)}>${wU(r.surrender)}</td><td${preciseTip(r.surrender == null ? null : Math.round(r.surrender * rate), curLabel)}>${wR(r.surrender)}</td><td>${pctStr(simple)}</td><td>${pctStr(compound)}</td></tr>`;
+      return `<tr${rowCls(r)}><td>${ylab(r)}</td><td${preciseTip(r.surrender, cur)}>${wU0(r.surrender)}</td><td${preciseTip(r.surrender == null ? null : Math.round(r.surrender * rate), curLabel)}>${wR0(r.surrender)}</td><td>${pctStr(simple)}</td><td>${pctStr(compound)}</td></tr>`;
     }).join('');
   };
   const normalHtml = renderNormalTable({ mode: 'none', rate: 0 });
@@ -458,7 +461,7 @@ function render(data, fname){
       const o = data.optimistic[r.year];
       const optVal = o ? o.optimistic : r.surrender;  // 25年后两情景趋同，取正常价值
       const { simple, compound } = calcActualPct(Object.assign({}, r, { surrender: optVal }), opts);
-      return `<tr${rowCls(r)}><td>${ylab(r)}</td><td${preciseTip(optVal, cur)}>${wU(optVal)}</td><td${preciseTip(optVal == null ? null : Math.round(optVal * rate), curLabel)}>${wR(optVal)}</td><td>${pctStr(simple)}</td><td>${pctStr(compound)}</td></tr>`;
+      return `<tr${rowCls(r)}><td>${ylab(r)}</td><td${preciseTip(optVal, cur)}>${wU0(optVal)}</td><td${preciseTip(optVal == null ? null : Math.round(optVal * rate), curLabel)}>${wR0(optVal)}</td><td>${pctStr(simple)}</td><td>${pctStr(compound)}</td></tr>`;
     }).join('');
   };
 
@@ -477,7 +480,7 @@ function render(data, fname){
         return `<tr${cls}><td>${yl}</td><td>—</td><td>—</td><td>/</td><td>/</td></tr>`;
       }
       const { simple, compound } = calcActualPct(Object.assign({}, r, { surrender: pesVal }), opts);
-      return `<tr${cls}><td>${yl}</td><td${preciseTip(pesVal, cur)}>${wU(pesVal)}</td><td${preciseTip(Math.round(pesVal * rate), curLabel)}>${wR(pesVal)}</td><td>${pctStr(simple)}</td><td>${pctStr(compound)}</td></tr>`;
+      return `<tr${cls}><td>${yl}</td><td${preciseTip(pesVal, cur)}>${wU0(pesVal)}</td><td${preciseTip(Math.round(pesVal * rate), curLabel)}>${wR0(pesVal)}</td><td>${pctStr(simple)}</td><td>${pctStr(compound)}</td></tr>`;
     }).join('');
   };
 
@@ -512,7 +515,7 @@ function render(data, fname){
 
   // 保证收益 vs 非保证收益表（始终显示）
   const gHtml = rows.map(r=>
-    `<tr${rowCls(r)}><td>${ylab(r)}</td><td>${wU(r.guaranteed)}</td><td>${wR(r.guaranteed)}</td><td>${wU(r.bonus)}</td><td>${wR(r.bonus)}</td></tr>`).join('');
+    `<tr${rowCls(r)}><td>${ylab(r)}</td><td>${wU0(r.guaranteed)}</td><td>${wR0(r.guaranteed)}</td><td>${wU0(r.bonus)}</td><td>${wR0(r.bonus)}</td></tr>`).join('');
   const gSection = `
     <div class="sec">
       <div class="sec-title">保证收益 vs 非保证收益</div>

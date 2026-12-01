@@ -39,11 +39,11 @@ BE_TEXT = RGBColor(0x0F, 0x7A, 0x3D)   # 预期回本行文字（深绿）
 
 
 # 各产品在「每5年」基准之外额外展示的年份：信守明天加第8年、世誉财富加第4年与第1年、骏誉财富补前四年
-EXTRA_ROWS_YEARS = {"TRST": {8}, "PRMESP": {4, 1}, "PACE": {1, 2, 3, 4}, "CIM3": {1}, "CIE3": {1}, "CIP2": {1}}
+EXTRA_ROWS_YEARS = {"TRST": {8}, "PRMESP": {4, 1}, "PACE": {1, 2, 3, 4}, "EGC": {1, 2, 3, 4, 8}, "CIM3": {1}, "CIE3": {1}, "CIP2": {1}}
 # 悲观情景页开关（当前暂不输出，改 True 即可恢复）
 SHOW_PESSIMISTIC = True
 # 预期回本年份（该年度退保价值达到已缴保费）：表格中整行绿色高亮 + 年度后标 ★
-BREAKEVEN_YEARS = {"TRST": 8, "PRMESP": 4, "PACE": 5}
+BREAKEVEN_YEARS = {"TRST": 8, "PRMESP": 4, "PACE": 5, "EGC": 8}
 
 
 def pick_rows(data_rows, extra_years=None):
@@ -85,6 +85,19 @@ def _rmb(v, rate):
     """人民币/港币换算，显示规则与美元一致。"""
     total = v * rate
     return _wan(total)
+
+
+def _wan0(v):
+    """表格金额：0 表示当年无退保价值，显示「—」而不是 0。"""
+    if v is None or v == 0:
+        return "—"
+    return _wan(v)
+
+
+def _rmb0(v, rate):
+    if v is None or v == 0:
+        return "—"
+    return _rmb(v, rate)
 
 
 def _cl(data):
@@ -309,7 +322,7 @@ def add_base_slides(prs, blank, data, rate=6.8):
     for r in rows:
         s = f"{float(r['simple_pct']):.2f}%" if (r.get("simple_pct") is not None and r["simple_pct"] > 0) else "/"
         c = f"{float(r['compound_pct']):.2f}%" if (r.get("compound_pct") is not None and r["compound_pct"] > 0) else "/"
-        normal_rows.append([ylab(r), _wan(r["surrender"]), _rmb(r["surrender"], rate), s, c])
+        normal_rows.append([ylab(r), _wan0(r["surrender"]), _rmb0(r["surrender"], rate), s, c])
     _build_table(slide, 2.05, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], normal_rows,
                  col_w=[1.95, 1.68, 1.52, 1.03, 1.04], row_h=0.42, hdr_size=18, data_size=14, red_cols=[2],
                  be_index=be_index)
@@ -331,7 +344,7 @@ def add_base_slides(prs, blank, data, rate=6.8):
             oc = r.get("opt_compound_pct")
             s = f"{float(os_):.2f}%" if (os_ is not None and os_ > 0) else "/"
             c = f"{float(oc):.2f}%" if (oc is not None and oc > 0) else "/"
-            opt_rows.append([ylab(r), _wan(opt_of(r)), _rmb(opt_of(r), rate), s, c])
+            opt_rows.append([ylab(r), _wan0(opt_of(r)), _rmb0(opt_of(r), rate), s, c])
         _build_table(slide, 1.14, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], opt_rows,
                      col_w=[1.95, 1.68, 1.52, 1.03, 1.04], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
                      be_index=be_index)
@@ -376,7 +389,7 @@ def add_base_slides(prs, blank, data, rate=6.8):
             pc = r.get("pes_compound_pct")
             s = f"{float(ps_):.2f}%" if (ps_ is not None and ps_ > 0) else "/"
             c = f"{float(pc):.2f}%" if (pc is not None and pc > 0) else "/"
-            pes_rows.append([ylab_pes(r), _wan(pv), _rmb(pv, rate), s, c])
+            pes_rows.append([ylab_pes(r), _wan0(pv), _rmb0(pv, rate), s, c])
         _build_table(slide, 1.14, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], pes_rows,
                      col_w=[1.95, 1.68, 1.52, 1.03, 1.04], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
                      be_index=pes_be_index)
@@ -391,8 +404,8 @@ def add_base_slides(prs, blank, data, rate=6.8):
         _box(slide, "保证收益 vs 非保证收益", 0.0, 0.20, 8.26, size=22, bold=True, color=DARK, align=PP_ALIGN.CENTER)
         _box(slide, "保证现金价值（无论市场表现如何，这部分金额确定可获得）",
              0.52, 0.85, 7.22, size=16, color=GRAY, align=PP_ALIGN.CENTER)
-        g_rows = [[ylab(r), _wan(r["guaranteed"]), _rmb(r["guaranteed"], rate),
-                   _wan(r["bonus"]), _rmb(r["bonus"], rate)] for r in rows]
+        g_rows = [[ylab(r), _wan0(r["guaranteed"]), _rmb0(r["guaranteed"], rate),
+                   _wan0(r["bonus"]), _rmb0(r["bonus"], rate)] for r in rows]
         _build_table(slide, 1.25,
                      [["保单年度", "保证收益", "", "非保证收益", ""],
                       ["", cur, f"{cl}（约）", cur, f"{cl}（约）"]],
