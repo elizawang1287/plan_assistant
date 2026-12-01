@@ -132,6 +132,14 @@ def _extract_extraction_plan(pdf_path, product_code=""):
             elif "PRMESP" in text or "世譽" in text or "世誉" in text:
                 product_code = "PRMESP"
                 break
+        if not product_code:
+            # 其他产品交给统一的识别逻辑（EGC 隽富、PACE 骏誉等）
+            try:
+                from parser import detect_product_family, detect_product
+                head_text = "".join(doc[i].get_text() for i in range(min(3, len(doc))))
+                product_code = detect_product_family(head_text) or detect_product(head_text) or ""
+            except Exception as e:
+                print(f"产品识别失败: {e}")
 
     result["product_code"] = product_code
     result["product_name"] = (
@@ -1179,10 +1187,18 @@ def generate_family_review_ppt(policies, client_name="", advisor_name="武安孟
                         print(f"HTML截图失败 {file_path}: {e}")
                         img = None
                 else:
-                    # 第6页，自动检测裁剪区域
+                    # 动态定位退保价值表所在页（不同产品页数与版式不同，例如 EGC 计划书只有 5 页）
                     import fitz
                     doc = fitz.open(file_path)
-                    page = doc[5]  # 第6页
+                    page_idx = None
+                    for i in range(len(doc)):
+                        _t = doc[i].get_text()
+                        if ("保單年度" in _t or "保单年度" in _t) and ("退保價值" in _t or "退保价值" in _t):
+                            page_idx = i
+                            break
+                    if page_idx is None:
+                        page_idx = min(5, len(doc) - 1)
+                    page = doc[page_idx]
                     # 找所有长水平线（只找上边界以下的）
                     title_rects = page.search_for('基本計劃')
                     title_rects.sort(key=lambda r: r.y0)
@@ -1199,7 +1215,7 @@ def generate_family_review_ppt(policies, client_name="", advisor_name="武安孟
                     bottom_y = h_lines[-1] + 5 if h_lines else 680
                     clip = (20, top_y, 580, bottom_y)
                     doc.close()
-                    img = _pdf_page_to_image(file_path, 5, clip=clip)
+                    img = _pdf_page_to_image(file_path, page_idx, clip=clip)
             else:
                 img = None
 
@@ -1337,15 +1353,16 @@ def generate_family_review_ppt(policies, client_name="", advisor_name="武安孟
             doc = fitz.open(extract_file_path)
             
             # 找第一个包含"投保時整付保費"或"投保時每年保費"且包含"現金價值提取"或"現金提取"的页面作为开始
+            # （从第 1 页开始扫描：新版产品如 EGC 的提取表在第 4-5 页，不在中后段）
             start_page = None
-            for i in range(10, min(35, len(doc))):
+            for i in range(len(doc)):
                 text = doc[i].get_text()
                 if ('投保時整付保費' in text or '投保時每年保費' in text) and ('現金價值提取' in text or '現金提取' in text):
                     start_page = i
                     break
             
             if start_page is None:
-                start_page = 16  # 默认第17页（索引16）
+                start_page = min(16, max(0, len(doc) - 1))  # 兜底：常见版式的第17页
             
             # 从开始页往后找，直到遇到页面开头是新的表格（投保時整付保費或投保時每年保費）
             page_nums = [start_page]
