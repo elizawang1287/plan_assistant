@@ -1352,24 +1352,35 @@ def generate_family_review_ppt(policies, client_name="", advisor_name="武安孟
             import fitz
             doc = fitz.open(extract_file_path)
             
-            # 找第一个包含"投保時整付保費"或"投保時每年保費"且包含"現金價值提取"或"現金提取"的页面作为开始
-            # （从第 1 页开始扫描：新版产品如 EGC 的提取表在第 4-5 页，不在中后段）
+            # 提取表特征：表头含「該年度提取之總額」（EGC 在第 4-5 页、PACE 在第 20 页起，页码差异大）
+            def _is_extract_page(t):
+                return ('該年度提取' in t) or ('该年度提取' in t)
+
             start_page = None
             for i in range(len(doc)):
-                text = doc[i].get_text()
-                if ('投保時整付保費' in text or '投保時每年保費' in text) and ('現金價值提取' in text or '現金提取' in text):
+                if _is_extract_page(doc[i].get_text()):
                     start_page = i
                     break
-            
+
+            if start_page is None:
+                # 兼容没有该列名的旧版式：「投保時每年保費」+「保單年度」同页
+                for i in range(len(doc)):
+                    t = doc[i].get_text()
+                    if ('投保時整付保費' in t or '投保時每年保費' in t) and ('保單年度' in t):
+                        start_page = i
+                        break
+
             if start_page is None:
                 start_page = min(16, max(0, len(doc) - 1))  # 兜底：常见版式的第17页
             
-            # 从开始页往后找，直到遇到页面开头是新的表格（投保時整付保費或投保時每年保費）
+            # 从开始页往后追加续页，直到遇到下一个提取方案（页首为投保時保費）或表格特征消失
             page_nums = [start_page]
-            for i in range(start_page + 1, min(start_page + 5, len(doc))):
+            for i in range(start_page + 1, min(start_page + 8, len(doc))):
                 text = doc[i].get_text()
                 first_200 = text[:200]
                 if '投保時整付保費' in first_200 or '投保時每年保費' in first_200:
+                    break
+                if not (_is_extract_page(text) or ('保單年度' in text and '退保價值' in text)):
                     break
                 page_nums.append(i)
             
