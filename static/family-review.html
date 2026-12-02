@@ -151,9 +151,12 @@
     <button class="btn btn-primary" id="btnExport" disabled>生成检视 PPT</button>
     <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#555;">
       美元兑港币汇率
-      <input id="hkdRate" type="number" step="0.01" min="1" max="20" value="7.80"
-             style="width:80px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;text-align:center;">
+      <input id="hkdRate" type="number" step="0.0001" min="1" max="20" value="7.80"
+             style="width:88px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px;text-align:center;">
     </label>
+    <button class="btn btn-ghost" id="btnPruRate" type="button"
+            title="取保诚官网「保费兑换率」的美元兑港币汇率">取保诚汇率</button>
+    <span id="rateNote" style="font-size:12px;color:#888;"></span>
     <button class="btn btn-ghost" id="btnClear">清空全部</button>
     <span class="status" id="status"></span>
   </div>
@@ -540,6 +543,47 @@ document.getElementById('btnExport').onclick = async () => {
     statusEl.textContent = '生成失败：' + e.message;
   }
 };
+
+// ===== 取保诚官网汇率（也可手动改输入框）=====
+const rateInputEl = document.getElementById('hkdRate');
+const rateNoteEl = document.getElementById('rateNote');
+const btnPruRate = document.getElementById('btnPruRate');
+
+btnPruRate.onclick = async () => {
+  const old = btnPruRate.textContent;
+  btnPruRate.disabled = true;
+  btnPruRate.textContent = '取汇率中…';
+  rateNoteEl.textContent = '';
+  try {
+    const r = await fetch('/api/pru-rate');
+    const d = await r.json();
+    if (!r.ok || !d.usd_hkd) throw new Error(d.error || '接口返回异常');
+    rateInputEl.value = d.usd_hkd;
+    rateInputEl.dispatchEvent(new Event('input', { bubbles: true }));
+    const bits = [];
+    if (d.effective_date) bits.push('保诚官网生效日 ' + d.effective_date);
+    bits.push('USD/HKD ' + d.usd_hkd);
+    if (d.cached) bits.push('缓存');
+    if (d.stale) bits.push('（本次抓取失败，用上次值）');
+    rateNoteEl.textContent = bits.join(' · ');
+    rateNoteEl.style.color = d.stale ? '#c0392b' : '#0a6b36';
+  } catch (e) {
+    rateNoteEl.textContent = '取不到保诚汇率，请手动填写';
+    rateNoteEl.style.color = '#c0392b';
+  } finally {
+    btnPruRate.disabled = false;
+    btnPruRate.textContent = old;
+  }
+};
+
+// 手动改过就清掉自动标注
+rateInputEl.addEventListener('input', () => {
+  if (rateNoteEl.textContent) {
+    rateNoteEl.textContent = '手动设定';
+    rateNoteEl.style.color = '#888';
+  }
+});
+
 
 // ===== 清空 =====
 document.getElementById('btnClear').onclick = () => {

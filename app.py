@@ -10,6 +10,8 @@ import tempfile
 import os
 import hmac
 import hashlib
+import time
+import urllib.request
 from urllib.parse import quote
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
@@ -112,6 +114,75 @@ async def no_cache(request, call_next):
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+# ===== 保诚官网汇率（美元兑港币，供检视汇总表折算用）=====
+PRU_RATE_URL = ("https://www.prudential.com.hk/scws/pages/tc/plan-for-life/"
+                "investment/exchange-rates-hk/")
+PRU_RATE_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+               "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+_PRU_CACHE = {"ts": 0, "data": None}
+PRU_CACHE_SECONDS = 1800  # 30 分钟缓存，页面每天只变一次
+
+
+def _fetch_pru_usd_rate():
+    """抓保诚「保费兑换率」页，取美元兑港元汇率与生效日期。"""
+    req = urllib.request.Request(PRU_RATE_URL, headers={"User-Agent": PRU_RATE_UA})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        html = resp.read().decode("utf-8", errors="replace")
+
+    date_iso = None
+    m = re.search(r"生效日期[^：:]*[：:]\s*([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", html)
+    if m:
+        date_iso = "%s-%02d-%02d" % (m.group(3), int(m.group(2)), int(m.group(1)))
+
+    start = html.find("適用於香港簽發的保單")
+    if start < 0:
+        start = html.find("适用于香港签发的保单")
+    body = html[start:] if start >= 0 else html
+
+    usd = None
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", body, flags=re.S | re.I):
+        cells = re.findall(r"<td[^>]*>(.*?)</td>", tr, flags=re.S | re.I)
+        if len(cells) < 2:
+            continue
+        name = re.sub(r"<[^>]+>", "", cells[0]).strip()
+        if name not in ("美金", "美元"):
+            continue
+        val = re.search(r"(\d+(?:\.\d+)?)", re.sub(r"<[^>]+>", "", cells[1]))
+        if val:
+            usd = float(val.group(1))
+            break
+
+    if usd is None:
+        raise ValueError("页面里没解析到美元汇率")
+    return {"ok": True, "usd_hkd": usd, "effective_date": date_iso,
+            "source": PRU_RATE_URL, "fetched_at": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+
+@app.get("/api/pru-rate")
+def pru_rate(force: int = 0):
+    """保诚官网美元兑港币汇率（含生效日期），默认 30 分钟缓存。"""
+    now = time.time()
+    if (not force) and _PRU_CACHE["data"] and now - _PRU_CACHE["ts"] < PRU_CACHE_SECONDS:
+        cached = dict(_PRU_CACHE["data"])
+        cached["cached"] = True
+        return cached
+    try:
+        data = _fetch_pru_usd_rate()
+    except Exception as e:
+        # 取不到时返回上一次成功的值（若有），并标注 stale
+        if _PRU_CACHE["data"]:
+            stale = dict(_PRU_CACHE["data"])
+            stale["cached"] = True
+            stale["stale"] = True
+            stale["warning"] = str(e)
+            return stale
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=502)
+    _PRU_CACHE["ts"] = now
+    _PRU_CACHE["data"] = data
+    data["cached"] = False
+    return data
 
 
 # ===== 团队业绩目标存储 =====
