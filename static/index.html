@@ -130,8 +130,11 @@
         <input type="radio" name="cur" value="HKD"> 美元→港币
       </label>
       <span style="color:#bbb;font-size:12px;">汇率：</span>
-      <input id="rate" type="number" value="6.8" step="0.1"
-             style="width:70px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:13px;">
+      <input id="rate" type="number" value="6.8" step="0.0001"
+             style="width:82px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:13px;">
+      <button id="btnPruRate" type="button"
+              style="padding:5px 10px;border:1px solid var(--line);background:#fff;border-radius:6px;font-size:12px;cursor:pointer;">取保诚汇率</button>
+      <span id="rateNote" style="font-size:11px;color:#0f7a3d;"></span>
     </div>
   </div>
 
@@ -222,7 +225,41 @@ drop.addEventListener('drop', e => { e.preventDefault(); for(const f of e.dataTr
 $('#btnGo').onclick = () => { if(pending.length) uploadAll(pending); };
 document.querySelectorAll('input[name="cur"]').forEach(r => r.onchange = () => {
   $('#rate').value = r.value === 'HKD' ? '7.8' : '6.8';
+  const n = document.getElementById('rateNote'); if (n) { n.textContent = ''; }
 });
+
+// 取保诚官网汇率（USD→HKD 保费兑换率）
+(function(){
+  const btn = document.getElementById('btnPruRate');
+  const rateEl = document.getElementById('rate');
+  const noteEl = document.getElementById('rateNote');
+  if (!btn) return;
+  btn.onclick = async () => {
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = '取汇率…';
+    noteEl.style.color = '#888'; noteEl.textContent = '读取官网…';
+    try {
+      const res = await fetch('/api/pru-rate', {credentials: 'same-origin'});
+      const j = await res.json();
+      if (!res.ok || !j.ok) throw new Error(j.error || ('HTTP ' + res.status));
+      const hkdRadio = document.querySelector('input[name="cur"][value="HKD"]');
+      if (hkdRadio) hkdRadio.checked = true;
+      rateEl.value = j.usd_hkd;
+      noteEl.style.color = j.stale ? '#c65900' : '#0f7a3d';
+      noteEl.textContent = (j.stale ? '（官网暂时取不到，用缓存）' : '') +
+        '保诚官网 · 生效日 ' + (j.effective_date || '未知') + ' · USD/HKD ' + j.usd_hkd;
+    } catch (e) {
+      noteEl.style.color = '#c00';
+      noteEl.textContent = '取汇率失败：' + e.message + '（可直接手填）';
+    } finally {
+      btn.disabled = false; btn.textContent = old;
+    }
+  };
+  rateEl.addEventListener('input', () => {
+    noteEl.style.color = '#888';
+    noteEl.textContent = '手动设定 ' + (rateEl.value || '');
+  });
+})();
 
 function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
 
