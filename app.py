@@ -121,8 +121,13 @@ PRU_RATE_URL = ("https://www.prudential.com.hk/scws/pages/tc/plan-for-life/"
                 "investment/exchange-rates-hk/")
 PRU_RATE_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
-_PRU_CACHE = {"ts": 0, "data": None}
-PRU_CACHE_SECONDS = 1800  # 30 分钟缓存，页面每天只变一次
+_PRU_CACHE = {"day": None, "ts": 0, "data": None}
+PRU_CACHE_SECONDS = 86400  # 一天只抓一次：官网汇率按「生效日」每天更新一次
+
+
+def _hk_now(fmt="%Y-%m-%d %H:%M:%S"):
+    """服务器多为 UTC，按香港时间（UTC+8）给出日期与时间。"""
+    return time.strftime(fmt, time.localtime(time.time() + 8 * 3600))
 
 
 def _fetch_pru_usd_rate():
@@ -157,14 +162,15 @@ def _fetch_pru_usd_rate():
     if usd is None:
         raise ValueError("页面里没解析到美元汇率")
     return {"ok": True, "usd_hkd": usd, "effective_date": date_iso,
-            "source": PRU_RATE_URL, "fetched_at": time.strftime("%Y-%m-%d %H:%M:%S")}
+            "source": PRU_RATE_URL, "fetched_at": _hk_now()}
 
 
 @app.get("/api/pru-rate")
 def pru_rate(force: int = 0):
-    """保诚官网美元兑港币汇率（含生效日期），默认 30 分钟缓存。"""
+    """保诚官网美元兑港币汇率（含生效日期）。一天只抓一次：当天已取过就直接复用。"""
     now = time.time()
-    if (not force) and _PRU_CACHE["data"] and now - _PRU_CACHE["ts"] < PRU_CACHE_SECONDS:
+    today = _hk_now("%Y-%m-%d")
+    if (not force) and _PRU_CACHE["data"] and _PRU_CACHE["day"] == today:
         cached = dict(_PRU_CACHE["data"])
         cached["cached"] = True
         return cached
@@ -180,6 +186,7 @@ def pru_rate(force: int = 0):
             return stale
         return JSONResponse({"ok": False, "error": str(e)}, status_code=502)
     _PRU_CACHE["ts"] = now
+    _PRU_CACHE["day"] = today
     _PRU_CACHE["data"] = data
     data["cached"] = False
     return data
