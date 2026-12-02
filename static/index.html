@@ -162,6 +162,7 @@
 </div>
 </div><!-- /#tab1 -->
 
+<script src="/pru-rate.js"></script>
 <script>
 const $ = s => document.querySelector(s);
 
@@ -224,42 +225,28 @@ fileInput.onchange = e => {
 drop.addEventListener('drop', e => { e.preventDefault(); for(const f of e.dataTransfer.files) if(f.name.toLowerCase().endsWith('.pdf')) pending.push(f); renderPending(); });
 $('#btnGo').onclick = () => { if(pending.length) uploadAll(pending); };
 document.querySelectorAll('input[name="cur"]').forEach(r => r.onchange = () => {
-  $('#rate').value = r.value === 'HKD' ? '7.8' : '6.8';
-  const n = document.getElementById('rateNote'); if (n) { n.textContent = ''; }
+  const c = window.PRU_RATE ? PRU_RATE.readCache() : null;
+  $('#rate').value = r.value === 'HKD' ? (c ? c.rate : '7.8') : '6.8';
+  const n = document.getElementById('rateNote');
+  if (n) {
+    if (c && r.value === 'HKD') { n.style.color = '#0f7a3d'; n.textContent = PRU_RATE.noteOf(c); }
+    else { n.textContent = ''; }
+  }
 });
 
-// 取保诚官网汇率（USD→HKD 保费兑换率）
-(function(){
-  const btn = document.getElementById('btnPruRate');
-  const rateEl = document.getElementById('rate');
-  const noteEl = document.getElementById('rateNote');
-  if (!btn) return;
-  btn.onclick = async () => {
-    const old = btn.textContent;
-    btn.disabled = true; btn.textContent = '取汇率…';
-    noteEl.style.color = '#888'; noteEl.textContent = '读取官网…';
-    try {
-      const res = await fetch('/api/pru-rate', {credentials: 'same-origin'});
-      const j = await res.json();
-      if (!res.ok || !j.ok) throw new Error(j.error || ('HTTP ' + res.status));
+// 取保诚官网汇率（USD→HKD 保费兑换率）：全站共用 pru-rate.js
+function applyPruRate() {
+  if (!window.PRU_RATE) return;
+  PRU_RATE.bind({
+    input: 'rate', btn: 'btnPruRate', note: 'rateNote',
+    autoApply: false,   // 本页默认「美元→人民币」，不强行改动；切到港币时按需带出官网值
+    after: function () {
       const hkdRadio = document.querySelector('input[name="cur"][value="HKD"]');
       if (hkdRadio) hkdRadio.checked = true;
-      rateEl.value = j.usd_hkd;
-      noteEl.style.color = j.stale ? '#c65900' : '#0f7a3d';
-      noteEl.textContent = (j.stale ? '（官网暂时取不到，用缓存）' : '') +
-        '保诚官网 · 生效日 ' + (j.effective_date || '未知') + ' · USD/HKD ' + j.usd_hkd;
-    } catch (e) {
-      noteEl.style.color = '#c00';
-      noteEl.textContent = '取汇率失败：' + e.message + '（可直接手填）';
-    } finally {
-      btn.disabled = false; btn.textContent = old;
-    }
-  };
-  rateEl.addEventListener('input', () => {
-    noteEl.style.color = '#888';
-    noteEl.textContent = '手动设定 ' + (rateEl.value || '');
+    },
   });
-})();
+}
+applyPruRate();
 
 function fmt(n){ return Math.round(n).toLocaleString('en-US'); }
 
@@ -382,7 +369,7 @@ function render(data, fname){
   $('#toolbar').style.display='flex';
   const b = data.basic;
   const cur = b.currency || '美元';
-  const rate = parseFloat($('#rate').value) || 6.8;
+  const rate = parseFloat($('#rate').value) || (document.querySelector('input[name="cur"]:checked').value === 'HKD' ? 7.8 : 6.8);
   const curLabel = document.querySelector('input[name="cur"]:checked').value === 'HKD' ? '港币' : '人民币';
   const rows = pickRows(data.rows, data.product_code);
   const lastYr = rows.length ? rows[rows.length-1].year : null;
@@ -775,7 +762,7 @@ function renderCIM3(data, fname){
   const cur = b.currency || '美元';
   const isCie3 = data.product_code === 'CIE3';
   const isCip2 = data.product_code === 'CIP2';
-  const rate = parseFloat($('#rate').value) || 6.8;
+  const rate = parseFloat($('#rate').value) || (document.querySelector('input[name="cur"]:checked').value === 'HKD' ? 7.8 : 6.8);
   const curLabel = document.querySelector('input[name="cur"]:checked').value === 'HKD' ? '港币' : '人民币';
   // 行选择与标签：完整逐年表（有补充说明）→ 每5年+末行，全部按「第X年」；
   // 断档里程碑表（无补充说明）→ 30年前按「第X年」、30年后按「X岁」
@@ -973,7 +960,7 @@ function renderENCASH(data, fname){
   $('#toolbar').style.display='flex';
   const b = data.basic;
   const cur = b.currency || '美元';
-  const rate = parseFloat($('#rate').value) || 6.8;
+  const rate = parseFloat($('#rate').value) || (document.querySelector('input[name="cur"]:checked').value === 'HKD' ? 7.8 : 6.8);
   const curLabel = document.querySelector('input[name="cur"]:checked').value === 'HKD' ? '港币' : '人民币';
   // 行选择与标签：无补充说明逐年表 → 30年前按「第X年」、30年后按「X岁」
   const rows = pickRows(data.rows);
@@ -1151,7 +1138,7 @@ function outName(ext){
 $('#btnImg').onclick = async () => {
   if (!lastData) return;
   $('#status').textContent = '正在生成PPT…';
-  const rate = parseFloat($('#rate').value) || 6.8;
+  const rate = parseFloat($('#rate').value) || (document.querySelector('input[name="cur"]:checked').value === 'HKD' ? 7.8 : 6.8);
   const curLabel = document.querySelector('input[name="cur"]:checked').value === 'HKD' ? '港币' : '人民币';
   const multi = combo && combo.variants.length > 1;
   // 保费优惠设置（与页面退保价值表同一口径，一起带进 PPT）
@@ -1203,7 +1190,7 @@ function renderPLT(data, fname){
   $('#toolbar').style.display='flex';
   const b = data.basic;
   const cur = b.currency || '美元';
-  const rate = parseFloat($('#rate').value) || 6.8;
+  const rate = parseFloat($('#rate').value) || (document.querySelector('input[name="cur"]:checked').value === 'HKD' ? 7.8 : 6.8);
   const curLabel = document.querySelector('input[name="cur"]:checked').value === 'HKD' ? '港币' : '人民币';
   
   const fmt = v => v==null ? '-' : '$'+Number(v).toLocaleString('en-US', {maximumFractionDigits:0});

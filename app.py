@@ -165,6 +165,18 @@ def _fetch_pru_usd_rate():
             "source": PRU_RATE_URL, "fetched_at": _hk_now()}
 
 
+def _default_hkd(fallback=7.80):
+    """页面没带汇率时的兜底：优先用当天已抓到的保诚官网值，取不到再用静态值。"""
+    d = _PRU_CACHE.get("data") or {}
+    try:
+        v = float(d.get("usd_hkd"))
+        if v > 0:
+            return v
+    except Exception:
+        pass
+    return fallback
+
+
 @app.get("/api/pru-rate")
 def pru_rate(force: int = 0):
     """保诚官网美元兑港币汇率（含生效日期）。一天只抓一次：当天已取过就直接复用。"""
@@ -443,7 +455,7 @@ async def family_review_export_ppt(
     policy_files: List[UploadFile] = File(default=[]),
     extract_files: List[UploadFile] = File(default=[]),
     shot_files: List[UploadFile] = File(default=[]),
-    hkd_rate: str = Form(default="7.80")
+    hkd_rate: str = Form(default=None)
 ):
     """生成家庭保单检视PPT。
     FormData:
@@ -453,6 +465,8 @@ async def family_review_export_ppt(
       - shot_files: 财务概览文件列表（PDF/图片）
     返回：pptx 文件下载
     """
+    if not hkd_rate:
+        hkd_rate = str(_default_hkd())
     try:
         import json
         import family_review_export
@@ -512,11 +526,13 @@ async def family_review_export_ppt(
 
 
 @app.post("/api/renewal-parse")
-async def renewal_parse(file: UploadFile = File(...), rate: float = 7.9, dda_day: int = 6, include_monthly: bool = False):
+async def renewal_parse(file: UploadFile = File(...), rate: float = None, dda_day: int = 6, include_monthly: bool = False):
     """接收 AES Premium Position Enquiry 另存的 HTML，返回按客户合并的续保名单。"""
     data = await file.read()
     if not data:
         raise HTTPException(status_code=400, detail="空文件")
+    if not rate or rate <= 0:
+        rate = _default_hkd(7.9)
     try:
         text = data.decode("utf-8", errors="replace")
         import renewal
@@ -536,7 +552,7 @@ async def family_export_ppt(payload: dict = None):
         from pptx.enum.text import PP_ALIGN
 
         policies = (payload or {}).get("policies", [])
-        usd_hkd = float((payload or {}).get("usd_hkd", 7.8))
+        usd_hkd = float((payload or {}).get("usd_hkd") or _default_hkd(7.8))
         usd_rmb = float((payload or {}).get("usd_rmb", 7.2))
         currency = (payload or {}).get("currency", "HKD")  # HKD 或 RMB
 

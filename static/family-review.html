@@ -166,6 +166,7 @@
 
 </div>
 
+<script src="/pru-rate.js"></script>
 <script>
 // ===== 状态 =====
 let policies = [];        // 从计划书PDF解析出的保单
@@ -544,45 +545,13 @@ document.getElementById('btnExport').onclick = async () => {
   }
 };
 
-// ===== 取保诚官网汇率（也可手动改输入框）=====
-const rateInputEl = document.getElementById('hkdRate');
-const rateNoteEl = document.getElementById('rateNote');
-const btnPruRate = document.getElementById('btnPruRate');
-
-btnPruRate.onclick = async () => {
-  const old = btnPruRate.textContent;
-  btnPruRate.disabled = true;
-  btnPruRate.textContent = '取汇率中…';
-  rateNoteEl.textContent = '';
-  try {
-    const r = await fetch('/api/pru-rate');
-    const d = await r.json();
-    if (!r.ok || !d.usd_hkd) throw new Error(d.error || '接口返回异常');
-    rateInputEl.value = d.usd_hkd;
-    rateInputEl.dispatchEvent(new Event('input', { bubbles: true }));
-    const bits = [];
-    if (d.effective_date) bits.push('保诚官网生效日 ' + d.effective_date);
-    bits.push('USD/HKD ' + d.usd_hkd);
-    if (d.cached) bits.push('缓存');
-    if (d.stale) bits.push('（本次抓取失败，用上次值）');
-    rateNoteEl.textContent = bits.join(' · ');
-    rateNoteEl.style.color = d.stale ? '#c0392b' : '#0a6b36';
-  } catch (e) {
-    rateNoteEl.textContent = '取不到保诚汇率，请手动填写';
-    rateNoteEl.style.color = '#c0392b';
-  } finally {
-    btnPruRate.disabled = false;
-    btnPruRate.textContent = old;
-  }
-};
-
-// 手动改过就清掉自动标注
-rateInputEl.addEventListener('input', () => {
-  if (rateNoteEl.textContent) {
-    rateNoteEl.textContent = '手动设定';
-    rateNoteEl.style.color = '#888';
-  }
-});
+// ===== 取保诚官网汇率（全站共用 pru-rate.js；打开页面即套用当天共享值）=====
+if (window.PRU_RATE) {
+  PRU_RATE.bind({
+    input: 'hkdRate', btn: 'btnPruRate', note: 'rateNote',
+    after: function () { /* 汇率只用于导出折算，无需重算页面 */ },
+  });
+}
 
 
 // ===== 清空 =====
