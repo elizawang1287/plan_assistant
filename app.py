@@ -126,8 +126,8 @@ PRU_CACHE_SECONDS = 86400  # 一天只抓一次：官网汇率按「生效日」
 
 
 def _hk_now(fmt="%Y-%m-%d %H:%M:%S"):
-    """服务器多为 UTC，按香港时间（UTC+8）给出日期与时间。"""
-    return time.strftime(fmt, time.localtime(time.time() + 8 * 3600))
+    """香港时间（UTC+8）。用 gmtime 而非 localtime：不依赖服务器时区设置。"""
+    return time.strftime(fmt, time.gmtime(time.time() + 8 * 3600))
 
 
 def _fetch_pru_usd_rate():
