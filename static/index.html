@@ -340,8 +340,10 @@ function pickRows(rows, productCode){
   if (!rows || rows.length === 0) return [];
   if (showAllYears) {
     const seen = new Set();
-    return rows.filter(r => { if (seen.has(r.year)) return false; seen.add(r.year); return true; })
-               .sort((a, b) => a.year - b.year);
+    // 同一年份若既有普通行又有「年龄标记行」，优先取普通数据行
+    return rows.slice()
+      .sort((a, b) => (a.year - b.year) || ((a.is_age_marker ? 1 : 0) - (b.is_age_marker ? 1 : 0)))
+      .filter(r => { if (seen.has(r.year)) return false; seen.add(r.year); return true; });
   }
   // 终身寿险（PVPP 雍誉非凡 / PVP 雍誉终身）：计划书列示的年度节点全部呈现，不做抽样
   if (productCode === 'PVPP' || productCode === 'PVP') return rows.slice();
@@ -1158,8 +1160,8 @@ $('#btnImg').onclick = async () => {
   const discount = { mode: dm ? dm.value : 'none', rate: dp ? (parseFloat(dp.value) || 0) : 0 };
   const url = multi ? '/api/export-combined-ppt' : '/api/export-ppt';
   const body = multi
-    ? { base: combo.base, variants: combo.variants, rate, curLabel, discount }
-    : { ...lastData, rate, curLabel, discount };
+    ? { base: combo.base, variants: combo.variants, rate, curLabel, discount, allYears: showAllYears }
+    : { ...lastData, rate, curLabel, discount, allYears: showAllYears };
   const res = await fetch(url, {
     method: 'POST',
     headers: {'Content-Type':'application/json'},

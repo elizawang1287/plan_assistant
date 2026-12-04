@@ -46,7 +46,17 @@ SHOW_PESSIMISTIC = True
 BREAKEVEN_YEARS = {"TRST": 8, "PRMESP": 4, "PACE": 5, "EGC": 8}
 
 
-def pick_rows(data_rows, extra_years=None):
+def pick_rows(data_rows, extra_years=None, all_years=False):
+    if not data_rows:
+        return []
+    if all_years:
+        seen = set(); res = []
+        # 同一年份若既有普通行又有「年龄标记行」，优先取普通数据行
+        for r in sorted(data_rows, key=lambda x: (x["year"], 1 if x.get("is_age_marker") else 0)):
+            if r["year"] in seen:
+                continue
+            seen.add(r["year"]); res.append(r)
+        return res
     extra = set(extra_years or ())
     last_year = data_rows[-1]["year"] if data_rows else None
     has_gap = any(r.get("is_age_marker") and r["year"] != last_year for r in data_rows)
@@ -253,6 +263,35 @@ def _build_table(slide, top_in, headers, data_rows, col_w, row_h=0.44,
     return tbl_shape
 
 
+def _paginate(rows, per_page):
+    if not rows:
+        return [[]]
+    return [rows[i:i + per_page] for i in range(0, len(rows), per_page)]
+
+
+def _build_table_paged(prs, blank, first_slide, first_top, headers, data_rows, col_w,
+                       per_page=18, cont_top=1.0, cont_title=None, cont_title_top=0.2,
+                       footer_fn=None, be_index=None, **kw):
+    """数据行超过一页时自动续页：续页新建一张 slide，重复标题与表头。
+    返回所有页的 slide 列表（第一页就是传入的 first_slide）。"""
+    pages = _paginate(data_rows, per_page)
+    out = []
+    for pi, page in enumerate(pages):
+        s = first_slide if pi == 0 else prs.slides.add_slide(blank)
+        top = first_top if pi == 0 else cont_top
+        if pi > 0 and cont_title:
+            _box(s, cont_title, 0.0, cont_title_top, 8.26, size=22, bold=True,
+                 color=DARK, align=PP_ALIGN.CENTER)
+        local_be = None
+        if be_index is not None and pi * per_page <= be_index < pi * per_page + len(page):
+            local_be = be_index - pi * per_page
+        _build_table(s, top, headers, page, col_w=col_w, be_index=local_be, **kw)
+        if pi > 0 and footer_fn:
+            footer_fn(s, pi)
+        out.append(s)
+    return out
+
+
 def _new_prs():
     prs = Presentation()
     prs.slide_width = Inches(8.26)
@@ -295,7 +334,8 @@ def add_base_slides(prs, blank, data, rate=6.8):
     b = data["basic"]
     cl = _cl(data)
     cur = b.get("currency", "美元")
-    rows = pick_rows(data["rows"], EXTRA_ROWS_YEARS.get(data.get("product_code")))
+    rows = pick_rows(data["rows"], EXTRA_ROWS_YEARS.get(data.get("product_code")),
+                     all_years=bool(data.get("allYears")))
     last = rows[-1] if rows else None
     uy = _use_year_label(data["rows"])
     be_year = BREAKEVEN_YEARS.get(data.get("product_code"))
@@ -323,9 +363,11 @@ def add_base_slides(prs, blank, data, rate=6.8):
         s = f"{float(r['simple_pct']):.2f}%" if (r.get("simple_pct") is not None and r["simple_pct"] > 0) else "/"
         c = f"{float(r['compound_pct']):.2f}%" if (r.get("compound_pct") is not None and r["compound_pct"] > 0) else "/"
         normal_rows.append([ylab(r), _wan0(r["surrender"]), _rmb0(r["surrender"], rate), s, c])
-    _build_table(slide, 2.05, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], normal_rows,
-                 col_w=[1.95, 1.68, 1.52, 1.03, 1.04], row_h=0.42, hdr_size=18, data_size=14, red_cols=[2],
-                 be_index=be_index)
+    _build_table_paged(prs, blank, slide, 2.05,
+                 [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]],
+                 normal_rows, col_w=[1.95, 1.68, 1.52, 1.03, 1.04], per_page=18, cont_top=1.05,
+                 cont_title="退保价值（续）", row_h=0.42, hdr_size=18, data_size=14, red_cols=[2],
+                 be_index=be_index, footer_fn=lambda s, pi: _footer(s, rate, cl, be_note))
     _box(slide, "剩余资金可一次性取出，或传承给下一代", 0.52, 10.95, 7.22, size=16, color=RED, align=PP_ALIGN.CENTER)
     _footer(slide, rate, cl, be_note)
 
@@ -345,9 +387,12 @@ def add_base_slides(prs, blank, data, rate=6.8):
             s = f"{float(os_):.2f}%" if (os_ is not None and os_ > 0) else "/"
             c = f"{float(oc):.2f}%" if (oc is not None and oc > 0) else "/"
             opt_rows.append([ylab(r), _wan0(opt_of(r)), _rmb0(opt_of(r), rate), s, c])
-        _build_table(slide, 1.14, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], opt_rows,
-                     col_w=[1.95, 1.68, 1.52, 1.03, 1.04], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
-                     be_index=be_index)
+        _build_table_paged(prs, blank, slide, 1.14,
+                     [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]],
+                     opt_rows, col_w=[1.95, 1.68, 1.52, 1.03, 1.04], per_page=20, cont_top=1.05,
+                     cont_title="退保价值（乐观预期·续）", row_h=0.45, hdr_size=18, data_size=14,
+                     red_cols=[2], be_index=be_index,
+                     footer_fn=lambda s, pi: _footer(s, rate, cl, be_note))
         _box(slide, "长远受每年 6.5% 客户总内部回报率规限，乐观与正常情景趋于一致",
              0.52, 11.0, 7.22, size=16, color=RED, align=PP_ALIGN.CENTER)
         _box(slide, "乐观预期", 6.93, 10.76, 0.97, size=12, color=INK0, align=PP_ALIGN.LEFT)
@@ -390,9 +435,12 @@ def add_base_slides(prs, blank, data, rate=6.8):
             s = f"{float(ps_):.2f}%" if (ps_ is not None and ps_ > 0) else "/"
             c = f"{float(pc):.2f}%" if (pc is not None and pc > 0) else "/"
             pes_rows.append([ylab_pes(r), _wan0(pv), _rmb0(pv, rate), s, c])
-        _build_table(slide, 1.14, [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]], pes_rows,
-                     col_w=[1.95, 1.68, 1.52, 1.03, 1.04], row_h=0.45, hdr_size=18, data_size=14, red_cols=[2],
-                     be_index=pes_be_index)
+        _build_table_paged(prs, blank, slide, 1.14,
+                     [["保单年度", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]],
+                     pes_rows, col_w=[1.95, 1.68, 1.52, 1.03, 1.04], per_page=20, cont_top=1.05,
+                     cont_title="退保价值（悲观预期·续）", row_h=0.45, hdr_size=18, data_size=14,
+                     red_cols=[2], be_index=pes_be_index,
+                     footer_fn=lambda s, pi: _footer(s, rate, cl, be_note if pes_be_index is not None else None))
         _box(slide, "悲观情景仅作参考，非保证利益可能随投资回报调整",
              0.52, 11.0, 7.22, size=16, color=RED, align=PP_ALIGN.CENTER)
         _box(slide, "悲观预期", 6.93, 10.76, 0.97, size=12, color=INK0, align=PP_ALIGN.LEFT)
@@ -406,12 +454,14 @@ def add_base_slides(prs, blank, data, rate=6.8):
              0.52, 0.85, 7.22, size=16, color=GRAY, align=PP_ALIGN.CENTER)
         g_rows = [[ylab(r), _wan0(r["guaranteed"]), _rmb0(r["guaranteed"], rate),
                    _wan0(r["bonus"]), _rmb0(r["bonus"], rate)] for r in rows]
-        _build_table(slide, 1.25,
+        _build_table_paged(prs, blank, slide, 1.25,
                      [["保单年度", "保证收益", "", "非保证收益", ""],
                       ["", cur, f"{cl}（约）", cur, f"{cl}（约）"]],
-                     g_rows, col_w=[1.92, 1.24, 1.12, 1.42, 1.52], row_h=0.44,
+                     g_rows, col_w=[1.92, 1.24, 1.12, 1.42, 1.52], per_page=19, cont_top=1.05,
+                     cont_title="保证收益 vs 非保证收益（续）", row_h=0.44,
                      two_row_header=True, hdr_size=18, hdr2_size=14, data_size=13,
-                     zebra=False, red_cols=[2, 4], be_index=be_index)
+                     zebra=False, red_cols=[2, 4], be_index=be_index,
+                     footer_fn=lambda s, pi: _footer(s, rate, cl, be_note))
         _box(slide, "保证收益为保险公司承诺的最低现金价值，不包含非保证红利与终期分红",
              0.43, 11.0, 7.38, size=16, color=GRAY, align=PP_ALIGN.CENTER)
         _footer(slide, rate, cl, be_note)
@@ -445,7 +495,8 @@ def add_cim3_slides(prs, blank, data, rate=6.8):
     cl = _cl(data)
     cur = b.get("currency", "美元")
     all_rows = data["rows"]
-    rows = pick_rows(all_rows, EXTRA_ROWS_YEARS.get(data.get("product_code")))
+    rows = pick_rows(all_rows, EXTRA_ROWS_YEARS.get(data.get("product_code")),
+                     all_years=bool(data.get("allYears")))
     last_y = rows[-1]["year"] if rows else None
     has_gap = any(r.get("is_age_marker") and r["year"] != last_y for r in rows)
     age = b.get("anb_age", "")
@@ -492,19 +543,22 @@ def add_cim3_slides(prs, blank, data, rate=6.8):
         _box(slide, "严重疾病延伸保障：癌症额外2次、心脏病/中风额外2次每次100%保额；癌症治疗保障60%；首10年含额外危疾加护保III",
              0.51, 0.99, 7.24, size=12, color=GRAY, align=PP_ALIGN.CENTER)
         prot_rows = [[ylab(r), _wan(r["paid"]), _wan(r["death_total"]), _wan(r["surrender"])] for r in rows]
-        _build_table(slide, 1.82,
+        _build_table_paged(prs, blank, slide, 1.82,
                      [["保单年度", "已缴保费", "身故或严重疾病保障", "退保价值"]],
-                     prot_rows, col_w=[1.7, 1.7, 2.6, 1.8], row_h=0.42,
-                     hdr_size=14, data_size=13, red_cols=[3])
+                     prot_rows, col_w=[1.7, 1.7, 2.6, 1.8], per_page=18, cont_top=1.25,
+                     cont_title="基本保障（续）", row_h=0.42, hdr_size=14, data_size=13,
+                     red_cols=[3], footer_fn=lambda s, pi: _footer(s, rate, cl))
     else:
         _box(slide, f"再次重疾每次100%基本保额、最多9次；年金每年{int((b.get('basic_amount') or 0) * 0.06):,}美元；人寿延伸保障{_wan(b.get('basic_amount') or 0)}美元（86岁前身故）",
              0.52, 0.72, 7.22, size=12, color=GRAY, align=PP_ALIGN.CENTER)
         prot_rows = [[ylab(r), _wan(r["paid"]), _wan(r["death_total"]),
                       gift_text, ann_text, life_text, _wan(r["surrender"])] for r in rows]
-        _build_table(slide, 1.25,
+        _build_table_paged(prs, blank, slide, 1.25,
                      [["保单年度", "已缴保费", "首次重疾或身故", "再次重疾(×9)", "严重脑退化及帕金森年金", "人寿延伸保障", "退保价值"]],
-                     prot_rows, col_w=[1.05, 1.0, 1.12, 1.02, 1.1, 1.02, 0.93], row_h=0.42,
-                     hdr_size=13, data_size=12, red_cols=[6])
+                     prot_rows, col_w=[1.05, 1.0, 1.12, 1.02, 1.1, 1.02, 0.93], per_page=18,
+                     cont_top=1.05, cont_title="基本保障（续）", row_h=0.42,
+                     hdr_size=13, data_size=12, red_cols=[6],
+                     footer_fn=lambda s, pi: _footer(s, rate, cl))
     _footer(slide, rate, cl)
 
     # === Slide 3：退保价值与回报率 ===
@@ -518,10 +572,12 @@ def add_cim3_slides(prs, blank, data, rate=6.8):
         c = f"{float(r['compound_pct']):.2f}%" if (r.get("compound_pct") is not None and r["compound_pct"] > 0) else "/"
         sr_rows.append([ylab(r), _wan(r["paid"]), _wan(r["death_total"]),
                         _wan(r["surrender"]), _rmb(r["surrender"], rate), s, c])
-    _build_table(slide, 1.25,
+    _build_table_paged(prs, blank, slide, 1.25,
                  [["保单年度", "已缴保费", "首次重疾或身故", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]],
-                 sr_rows, col_w=[1.05, 1.0, 1.12, 1.1, 1.05, 0.95, 0.95], row_h=0.42,
-                 hdr_size=13, data_size=12, red_cols=[4])
+                 sr_rows, col_w=[1.05, 1.0, 1.12, 1.1, 1.05, 0.95, 0.95], per_page=18,
+                 cont_top=1.05, cont_title="退保价值与回报率（续）", row_h=0.42,
+                 hdr_size=13, data_size=12, red_cols=[4],
+                 footer_fn=lambda s, pi: _footer(s, rate, cl))
     _footer(slide, rate, cl)
 
     # === Slide 4：产品优势（保障明细表）===
@@ -664,7 +720,7 @@ def add_encash_slides(prs, blank, data, rate=6.8):
     cl = _cl(data)
     cur = b.get("currency", "美元")
     all_rows = data["rows"]
-    rows = pick_rows(all_rows)
+    rows = pick_rows(all_rows, all_years=bool(data.get("allYears")))
     last_y = rows[-1]["year"] if rows else None
     has_gap = any(r.get("is_age_marker") and r["year"] != last_y for r in rows)
     age = b.get("anb_age", "")
@@ -705,10 +761,11 @@ def add_encash_slides(prs, blank, data, rate=6.8):
          0.52, 0.72, 7.22, size=12, color=GRAY, align=PP_ALIGN.CENTER)
     val_rows = [[ylab(r), _wan(r["paid"]), _wan(r["death_total"]), _wan(r["surrender"]), _rmb(r["surrender"], rate)]
                 for r in rows]
-    _build_table(slide, 1.25,
+    _build_table_paged(prs, blank, slide, 1.25,
                  [["保单年度", "已缴保费", "人寿保障", "健康退保领取", f"{cl}（约）"]],
-                 val_rows, col_w=[1.35, 1.4, 1.45, 1.5, 1.52], row_h=0.42,
-                 hdr_size=13, data_size=12, red_cols=[3])
+                 val_rows, col_w=[1.35, 1.4, 1.45, 1.5, 1.52], per_page=18, cont_top=1.05,
+                 cont_title="保障与退保价值（续）", row_h=0.42, hdr_size=13, data_size=12,
+                 red_cols=[3], footer_fn=lambda s, pi: _footer(s, rate, cl))
     _footer(slide, rate, cl)
 
     # === Slide 3：退保价值与回报率 ===
@@ -722,10 +779,12 @@ def add_encash_slides(prs, blank, data, rate=6.8):
         c = f"{float(r['compound_pct']):.2f}%" if (r.get("compound_pct") is not None and r["compound_pct"] > 0) else "/"
         sr_rows.append([ylab(r), _wan(r["paid"]), _wan(r["death_total"]),
                         _wan(r["surrender"]), _rmb(r["surrender"], rate), s, c])
-    _build_table(slide, 1.25,
+    _build_table_paged(prs, blank, slide, 1.25,
                  [["保单年度", "已缴保费", "人寿保障", f"退保价值（{_cur_code(cur)}）", f"退保价值（{_cur_code(cl)}）", "单利%/年", "复利%/年"]],
-                 sr_rows, col_w=[1.05, 1.0, 1.1, 1.1, 1.05, 0.95, 0.95], row_h=0.42,
-                 hdr_size=13, data_size=12, red_cols=[4])
+                 sr_rows, col_w=[1.05, 1.0, 1.1, 1.1, 1.05, 0.95, 0.95], per_page=18,
+                 cont_top=1.05, cont_title="退保价值与回报率（续）", row_h=0.42,
+                 hdr_size=13, data_size=12, red_cols=[4],
+                 footer_fn=lambda s, pi: _footer(s, rate, cl))
     _footer(slide, rate, cl)
 
     # === Slide 4：住院现金与长期病况保障 ===
@@ -951,10 +1010,13 @@ def add_withdrawal_slide(prs, blank, data, rate=6.8, label=None):
         _box(slide, "提取后账户剩余的总现金价值", 2.21, y2, 3.85, size=20, bold=True, color=DARK, align=PP_ALIGN.CENTER)
         _add_line(slide, 0.59, y2 - 0.07, 7.08)
         table_y = y2 + 0.45
-    # 剩余价值关键年份：首、尾（101岁）、每5年、每段边界
+    # 剩余价值关键年份：首、尾（101岁）、每5年、每段边界（开启「全部年份」时逐年列示）
     bd = {s["start"] for s in segs} | {s["end"] for s in segs}
-    key = [x for x in all_rows if x["year"] == w["start_year"] or x["year"] % 5 == 0
-           or x is all_rows[-1] or x["year"] in bd]
+    if data.get("allYears"):
+        key = list(all_rows)
+    else:
+        key = [x for x in all_rows if x["year"] == w["start_year"] or x["year"] % 5 == 0
+               or x is all_rows[-1] or x["year"] in bd]
     def _wlabel(x):
         if x is all_rows[-1] and x.get("age"):
             return f"第 {x['year']} 年（{x['age']} 岁）"
@@ -965,9 +1027,12 @@ def add_withdrawal_slide(prs, blank, data, rate=6.8, label=None):
                  _wan(x["surrender"]), _rmb(x["surrender"], rate)] for x in key]
     c_usd = "USD" if cur == "美元" else ("HKD" if "港" in cur else cur)
     c_local = "HKD" if "港" in cl else "RMB"
-    _build_table(slide, table_y, [["保单年度", f"累计提取({c_usd})", f"累计提取({c_local})",
-                                   f"剩余价值({c_usd})", f"剩余价值({c_local})"]], rem_rows,
-                 col_w=[1.96, 1.20, 1.20, 1.36, 1.36], row_h=0.40, hdr_size=13, data_size=13, red_cols=[2, 4])
+    _build_table_paged(prs, blank, slide, table_y,
+                 [["保单年度", f"累计提取({c_usd})", f"累计提取({c_local})",
+                   f"剩余价值({c_usd})", f"剩余价值({c_local})"]], rem_rows,
+                 col_w=[1.96, 1.20, 1.20, 1.36, 1.36], per_page=17, cont_top=1.05,
+                 cont_title="提取后剩余价值（续）", row_h=0.40, hdr_size=13, data_size=13,
+                 red_cols=[2, 4], footer_fn=lambda s, pi: _footer(s, rate, cl))
     if wall["year"] > wlast["year"]:
         narr = [(f"提取至{wlast['age']}岁（第{wlast['year']}年）后不再领取，账户继续滚存，"
                  f"至{wall['age']}岁账户还剩近 ", DARK, False),

@@ -309,8 +309,11 @@ async def export_combined(payload: dict = None):
         base = payload["base"]
         variants = payload.get("variants", []) or [base]
         base["curLabel"] = cl
+        all_years = bool(payload.get("allYears"))
+        base["allYears"] = all_years
         for v in variants:
             v["curLabel"] = cl
+            v["allYears"] = all_years
         buf = ppt_export.build_combined_pptx(base, variants, rate, discount=discount)
         fname = _download_name(base, "_多方案.pptx")
         from urllib.parse import quote
