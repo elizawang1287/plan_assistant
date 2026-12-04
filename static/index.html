@@ -148,6 +148,7 @@
   <div class="toolbar" id="toolbar">
     <button class="btn btn-primary" id="btnCopy">复制摘要</button>
     <button class="btn btn-primary" id="btnImg">下载PPT</button>
+    <button class="btn btn-ghost" id="btnAllYears">显示全部年份</button>
     <button class="btn btn-ghost" id="btnLong">下载长图</button>
     <button class="btn btn-ghost" id="btnReset">换一份</button>
     <span class="status" id="status"></span>
@@ -333,8 +334,15 @@ const EXTRA_ROWS_YEARS = {TRST:[8], PRMESP:[4,1], PACE:[1,2,3,4], EGC:[1,2,3,4,8
 const BREAKEVEN_YEARS = {TRST:8, PRMESP:4, PACE:5, EGC:8};
 // 悲观情景表开关（当前暂不显示，改 true 即可恢复）
 const SHOW_PESSIMISTIC = true;
+// 「显示全部年份」开关：打开后表格逐年列示，不再抽样
+let showAllYears = false;
 function pickRows(rows, productCode){
   if (!rows || rows.length === 0) return [];
+  if (showAllYears) {
+    const seen = new Set();
+    return rows.filter(r => { if (seen.has(r.year)) return false; seen.add(r.year); return true; })
+               .sort((a, b) => a.year - b.year);
+  }
   // 终身寿险（PVPP 雍誉非凡 / PVP 雍誉终身）：计划书列示的年度节点全部呈现，不做抽样
   if (productCode === 'PVPP' || productCode === 'PVP') return rows.slice();
   const extra = new Set(EXTRA_ROWS_YEARS[productCode] || []);
@@ -358,7 +366,9 @@ function pickRows(rows, productCode){
 }
 
 let lastData = null;
+let lastRenderArgs = null;   // 最近一次渲染入参，供「显示全部年份」切换后重绘
 function render(data, fname){
+  lastRenderArgs = [data, fname];
   if (CRITICAL_PRODUCTS.has(data.product_code)) { renderCIM3(data, fname); return; }
   if (MEDICAL_PRODUCTS.has(data.product_code)) { renderENCASH(data, fname); return; }
   if (TERM_PRODUCTS.has(data.product_code) || (data.product_code && data.product_code.startsWith('PLT'))) { renderPLT(data, fname); return; }
@@ -613,10 +623,11 @@ function render(data, fname){
         return `<div class="w-line">${t} ${vcur}</div>`;
       }).join('');
     }
-    // 剩余价值关键年份：首、尾、每5年、每段边界
+    // 剩余价值关键年份：首、尾、每5年、每段边界（开启「显示全部年份」时逐年列示）
     const bd = new Set();
     segs.forEach(s => { bd.add(s.start); bd.add(s.end); });
-    const keyRows = allRows.filter((r,i) => i===allRows.length-1 || r.year % 5 === 0 || bd.has(r.year) || r.year===w.start_year);
+    const keyRows = showAllYears ? allRows.slice()
+      : allRows.filter((r,i) => i===allRows.length-1 || r.year % 5 === 0 || bd.has(r.year) || r.year===w.start_year);
     const kHtml = keyRows.map(r =>
       `<tr><td>第${r.year}年${r.year===wall.year?(`（${r.age}岁）`):''}</td>
         <td>${r.accumulated ? wU(r.accumulated) : '/'}</td>
@@ -1180,6 +1191,26 @@ $('#btnLong').onclick = async () => {
   } catch(e){ $('#status').textContent = '长图生成失败'; }
 };
 $('#btnReset').onclick = () => location.reload();
+
+// 「显示全部年份」：切换后按当前数据重绘，保留保费优惠设置
+$('#btnAllYears').onclick = () => {
+  const dm = document.getElementById('discountMode');
+  const dp = document.getElementById('discountPct');
+  const keep = dm ? { mode: dm.value, pct: dp ? dp.value : '0' } : null;
+  showAllYears = !showAllYears;
+  $('#btnAllYears').textContent = showAllYears ? '只显示关键年份' : '显示全部年份';
+  if (!lastRenderArgs) return;
+  render(lastRenderArgs[0], lastRenderArgs[1]);
+  if (keep) {
+    const dm2 = document.getElementById('discountMode');
+    const dp2 = document.getElementById('discountPct');
+    // 先写比例再切方式，最后统一重算一次（顺序反了会在重算时读到旧值）
+    if (dp2) dp2.value = keep.pct;
+    if (dm2) dm2.value = keep.mode;
+    if (dm2 && dm2.onchange) dm2.onchange();
+    else if (dp2 && dp2.oninput) dp2.oninput();
+  }
+};
 
 // PLT定期寿险渲染
 function renderPLT(data, fname){
